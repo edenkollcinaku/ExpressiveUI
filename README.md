@@ -73,6 +73,7 @@ spec names rather than at ones tuned by hand.
 | Segmented buttons | `ExpressiveSegmentedButtons` | [Docs/SegmentedButtons.md](Docs/SegmentedButtons.md) |
 | Split button | `ExpressiveSplitButton` | [Docs/SplitButton.md](Docs/SplitButton.md) |
 | Menu | `ExpressiveMenu` | [Docs/Menu.md](Docs/Menu.md) |
+| Navigation bar | `ExpressiveNavigationBar` | [Docs/NavigationBar.md](Docs/NavigationBar.md) |
 | Loading indicator | `ExpressiveLoadingIndicator` | [Docs/LoadingIndicator.md](Docs/LoadingIndicator.md) |
 | Progress indicator, linear | `ExpressiveLinearProgressIndicator`, `ExpressiveLinearWavyProgressIndicator` | [Docs/LinearProgressIndicator.md](Docs/LinearProgressIndicator.md) |
 | Progress indicator, circular | `ExpressiveCircularProgressIndicator`, `ExpressiveCircularWavyProgressIndicator` | [Docs/CircularProgressIndicator.md](Docs/CircularProgressIndicator.md) |
@@ -87,7 +88,9 @@ spec names rather than at ones tuned by hand.
 
 ![A connected button group, light and dark](Docs/Images/connected-button-group-overview.png)
 
-More land progressively — dialog, menu, and container transform are queued, roughly in that order. `ExpressiveColors` gains roles as they arrive; additions are minor versions and
+![A navigation bar, light and dark](Docs/Images/navigation-bar-overview.png)
+
+More land progressively — dialog, navigation rail, and container transform are queued, roughly in that order. `ExpressiveColors` gains roles as they arrive; additions are minor versions and
 existing initialiser calls keep compiling.
 
 ## Status
