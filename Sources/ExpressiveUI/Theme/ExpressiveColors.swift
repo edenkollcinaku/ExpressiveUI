@@ -53,6 +53,15 @@ public struct ExpressiveColors: Equatable, Sendable {
     public var tertiaryContainer: Color
     /// What is legible on `tertiaryContainer`.
     public var onTertiaryContainer: Color
+    /// The inverted surface: dark in a light scheme and light in a dark one. Material gives it to
+    /// the things that have to read as *not* part of the page they cover — the snackbar's container.
+    public var inverseSurface: Color
+    /// What is legible drawn on `inverseSurface`.
+    public var inverseOnSurface: Color
+    /// The accent as it survives inversion. `primary` on an inverted surface is the light scheme's
+    /// purple on near-black, which fails contrast; this is the accent picked for that background,
+    /// and it is what a snackbar's action label is painted with.
+    public var inversePrimary: Color
 
     /// The roles added after the first release carry defaults, so call sites written before they
     /// existed keep compiling. Those defaults are the baseline *light* values, which are wrong in
@@ -74,7 +83,10 @@ public struct ExpressiveColors: Equatable, Sendable {
         onSecondaryContainer: Color = Color(.sRGB, red: 29 / 255, green: 25 / 255, blue: 43 / 255, opacity: 1),
         outlineVariant: Color = Color(.sRGB, red: 202 / 255, green: 196 / 255, blue: 208 / 255, opacity: 1),
         tertiaryContainer: Color = Color(.sRGB, red: 255 / 255, green: 216 / 255, blue: 228 / 255, opacity: 1),
-        onTertiaryContainer: Color = Color(.sRGB, red: 49 / 255, green: 17 / 255, blue: 29 / 255, opacity: 1)
+        onTertiaryContainer: Color = Color(.sRGB, red: 49 / 255, green: 17 / 255, blue: 29 / 255, opacity: 1),
+        inverseSurface: Color = Color(.sRGB, red: 50 / 255, green: 47 / 255, blue: 53 / 255, opacity: 1),
+        inverseOnSurface: Color = Color(.sRGB, red: 245 / 255, green: 239 / 255, blue: 247 / 255, opacity: 1),
+        inversePrimary: Color = Color(.sRGB, red: 208 / 255, green: 188 / 255, blue: 255 / 255, opacity: 1)
     ) {
         self.primary = primary
         self.onPrimary = onPrimary
@@ -88,6 +100,9 @@ public struct ExpressiveColors: Equatable, Sendable {
         self.outlineVariant = outlineVariant
         self.tertiaryContainer = tertiaryContainer
         self.onTertiaryContainer = onTertiaryContainer
+        self.inverseSurface = inverseSurface
+        self.inverseOnSurface = inverseOnSurface
+        self.inversePrimary = inversePrimary
         self.onPrimaryContainer = onPrimaryContainer
         self.surfaceContainerHighest = surfaceContainerHighest
         self.outline = outline
@@ -116,7 +131,10 @@ public extension ExpressiveColors {
         onSecondaryContainer: Color(hex: 0x1D192B),
         outlineVariant: Color(hex: 0xCAC4D0),
         tertiaryContainer: Color(hex: 0xFFD8E4),
-        onTertiaryContainer: Color(hex: 0x31111D)
+        onTertiaryContainer: Color(hex: 0x31111D),
+        inverseSurface: Color(hex: 0x322F35),
+        inverseOnSurface: Color(hex: 0xF5EFF7),
+        inversePrimary: Color(hex: 0xD0BCFF)
     )
 
     static let baselineDark = ExpressiveColors(
@@ -134,7 +152,11 @@ public extension ExpressiveColors {
         onSecondaryContainer: Color(hex: 0xE8DEF8),
         outlineVariant: Color(hex: 0x49454F),
         tertiaryContainer: Color(hex: 0x633B48),
-        onTertiaryContainer: Color(hex: 0xFFD8E4)
+        onTertiaryContainer: Color(hex: 0xFFD8E4),
+        // Inverted, so the dark scheme's inverse surface is the light scheme's surface and back.
+        inverseSurface: Color(hex: 0xE6E0E9),
+        inverseOnSurface: Color(hex: 0x322F35),
+        inversePrimary: Color(hex: 0x6750A4)
     )
 }
 
