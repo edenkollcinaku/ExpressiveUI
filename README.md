@@ -67,6 +67,7 @@ spec names rather than at ones tuned by hand.
 | --- | --- | --- |
 | Button | `.buttonStyle(.expressive)` | [Docs/Button.md](Docs/Button.md) |
 | Carousel | `ExpressiveCarousel` | [Docs/Carousel.md](Docs/Carousel.md) |
+| Shapes | `ExpressiveMaterialShapes`, `ExpressiveRoundedPolygon` | [Docs/Shapes.md](Docs/Shapes.md) |
 | Switch | `.toggleStyle(.expressive)` | [Docs/Switch.md](Docs/Switch.md) |
 | FAB menu | `ExpressiveFABMenu` | [Docs/FABMenu.md](Docs/FABMenu.md) |
 | Button group | `ExpressiveButtonGroup`, `ExpressiveConnectedButtonGroup` | [Docs/ButtonGroup.md](Docs/ButtonGroup.md) |
@@ -81,6 +82,8 @@ spec names rather than at ones tuned by hand.
 | Loading indicator | `ExpressiveLoadingIndicator` | [Docs/LoadingIndicator.md](Docs/LoadingIndicator.md) |
 | Progress indicator, linear | `ExpressiveLinearProgressIndicator`, `ExpressiveLinearWavyProgressIndicator` | [Docs/LinearProgressIndicator.md](Docs/LinearProgressIndicator.md) |
 | Progress indicator, circular | `ExpressiveCircularProgressIndicator`, `ExpressiveCircularWavyProgressIndicator` | [Docs/CircularProgressIndicator.md](Docs/CircularProgressIndicator.md) |
+
+![All thirty-five Material shapes](Docs/Images/shapes-overview.png)
 
 ![The five button variants, light and dark](Docs/Images/button-variants.png)
 
@@ -114,8 +117,8 @@ existing initialiser calls keep compiling.
 
 MIT for the Swift implementation. See [LICENSE](LICENSE).
 
-The carousel's keyline maths and the loading indicator's shape builder are ports of Google's own
-implementations, which are Apache-2.0. [NOTICE](NOTICE) names the files and carries the
+The carousel's keyline maths and the shape builder are ports of Google's own implementations,
+which are Apache-2.0. [NOTICE](NOTICE) names the files and carries the
 attribution that licence asks for, and [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) is a copy of the
 licence itself. Everywhere else the numbers come from the published design tokens, which are used
 as specified rather than copied as code.

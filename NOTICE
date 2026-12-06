@@ -34,9 +34,15 @@ Derived from androidx.compose.material3.carousel:
     Sources/ExpressiveUI/Components/Carousel/CarouselStrategy.swift
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarousel.swift (per-item layout)
 
-Derived from androidx.graphics.shapes, and from the figures MaterialShapes publishes:
+Derived from androidx.graphics.shapes:
 
-    Sources/ExpressiveUI/Components/Progress/ExpressiveRoundedPolygon.swift
+    Sources/ExpressiveUI/Shapes/ExpressiveCornerRounding.swift
+    Sources/ExpressiveUI/Shapes/ExpressiveCubic.swift
+    Sources/ExpressiveUI/Shapes/ExpressiveRoundedPolygon.swift
+
+Derived from androidx.compose.material3.MaterialShapes, and from the figures it publishes:
+
+    Sources/ExpressiveUI/Shapes/ExpressiveMaterialShapes.swift
     Sources/ExpressiveUI/Components/Progress/ExpressiveMaterialShape.swift
 
 Derived from CubicBezierEasing in androidx.compose.animation.core:

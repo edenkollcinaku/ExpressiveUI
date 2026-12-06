@@ -56,31 +56,33 @@ final class ExpressiveMaterialShapeTests: XCTestCase {
 
     /// Rounding a corner may never push it outside the polygon it belongs to.
     func testRoundingStaysInsideTheShape() {
-        let square = [
-            RoundedVertex(-1, -1, 0.4),
-            RoundedVertex(1, -1, 0.4),
-            RoundedVertex(1, 1, 0.4),
-            RoundedVertex(-1, 1, 0.4)
-        ]
-        for point in ExpressiveRoundedPolygon.outline(square) {
-            XCTAssertLessThanOrEqual(abs(point.x), 1.0001)
-            XCTAssertLessThanOrEqual(abs(point.y), 1.0001)
-        }
+        let square = ExpressiveRoundedPolygon(
+            vertices: [
+                CGPoint(x: -1, y: -1), CGPoint(x: 1, y: -1),
+                CGPoint(x: 1, y: 1), CGPoint(x: -1, y: 1)
+            ],
+            rounding: ExpressiveCornerRounding(radius: 0.4)
+        )
+        let bounds = square.approximateBounds()
+        XCTAssertEqual(bounds.minX, -1, accuracy: 0.0001)
+        XCTAssertEqual(bounds.minY, -1, accuracy: 0.0001)
+        XCTAssertEqual(bounds.maxX, 1, accuracy: 0.0001)
+        XCTAssertEqual(bounds.maxY, 1, accuracy: 0.0001)
     }
 
     /// A corner asked for more rounding than its edges can hold gets cut back rather than folding
     /// the outline through itself — which is what a nine-sided cookie at 0.5 needs.
     func testOverlargeRoundingIsCutBackInsteadOfFoldingOver() {
-        let spike = [
-            RoundedVertex(0, -1, 5),
-            RoundedVertex(0.2, 0, 5),
-            RoundedVertex(0, 1, 5),
-            RoundedVertex(-0.2, 0, 5)
-        ]
-        let outline = ExpressiveRoundedPolygon.outline(spike)
-        for point in outline {
-            XCTAssertLessThanOrEqual(abs(point.y), 1.0001)
-        }
+        let spike = ExpressiveRoundedPolygon(
+            vertices: [
+                CGPoint(x: 0, y: -1), CGPoint(x: 0.2, y: 0),
+                CGPoint(x: 0, y: 1), CGPoint(x: -0.2, y: 0)
+            ],
+            rounding: ExpressiveCornerRounding(radius: 5)
+        )
+        let bounds = spike.approximateBounds()
+        XCTAssertLessThanOrEqual(abs(bounds.minY), 1.0001)
+        XCTAssertLessThanOrEqual(abs(bounds.maxY), 1.0001)
     }
 
     func testMorphingProducesAClosedPathOfTheRightSize() {

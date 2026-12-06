@@ -3,20 +3,21 @@ import Foundation
 
 /// One of Material's shapes, as a radius for every angle.
 ///
-/// Android builds these with `androidx.graphics.shapes`: a `RoundedPolygon` is a list of vertices,
-/// each with its own corner rounding, and a `Morph` matches the cubic curves of two of them so one
-/// can be tweened into the other. None of that exists on this side, and porting it is a library in
-/// its own right.
+/// ``ExpressiveRoundedPolygon`` already holds every one of Material's shapes exactly, as cubic
+/// curves. This is a second, lossy reading of the same thing, and it exists only for the loading
+/// indicator's morph.
 ///
-/// What every shape in the loading indicator's sequence has in common is that it is *star-shaped
-/// about its centre*: a ray from the middle crosses the outline exactly once. That makes each one
-/// expressible as `radius(atAngle:)`, normalised so the widest point is 1 — and it makes morphing
-/// between any two of them a straight interpolation of those radii at matching angles, which is
-/// what `Morph` is trying to achieve by matching curves.
+/// Android tweens between two shapes with `Morph`, which pairs up the cubics of one outline with
+/// those of the other before interpolating them. Nothing like that exists here. What the shapes in
+/// the indicator's sequence have in common instead is that each is *star-shaped about its centre*:
+/// a ray from the middle crosses the outline exactly once. That makes each one expressible as
+/// `radius(atAngle:)` — and it makes morphing between any two a straight interpolation of those
+/// radii at matching angles, with no vertex matching to get wrong and no way for a shape to turn
+/// inside out on the way.
 ///
-/// The shapes themselves are built from Material's own published figures — the points, the corner
-/// radii, the repeat counts — by ``ExpressiveRoundedPolygon``, and only then flattened into this
-/// form. So the outline is Google's; the representation is ours.
+/// Only the seven shapes the indicator uses are offered here, because only those seven are
+/// star-shaped. A clover leaf or a bun overhangs its own centre and cannot be stored this way. For
+/// anything that is drawn rather than morphed, use ``ExpressiveMaterialShapes``.
 public struct ExpressiveMaterialShape: Sendable {
     let radius: @Sendable (_ angle: Double) -> Double
 
@@ -30,14 +31,34 @@ public struct ExpressiveMaterialShape: Sendable {
         radius(angle)
     }
 
-    /// Built from an outline: the polyline is turned into a radius for every angle, and scaled so
-    /// its furthest point is 1.
+    /// The radius-per-angle reading of a polygon, taken by walking its curves.
     ///
-    /// This is where the port stops being exact and starts being a representation. Every shape in
-    /// Material's sequence is star-shaped about its centre — a ray from the middle crosses the
-    /// outline once — so nothing is lost in the conversion for these. A shape with a dent deep
-    /// enough to hide part of itself from the centre could not be stored this way, and neither
-    /// could it be morphed by interpolating radii.
+    /// This is where the port stops being exact and starts being a representation: a shape that is
+    /// not star-shaped about its centre loses whatever part of itself hides behind a nearer edge.
+    /// Every shape used below is star-shaped, so nothing is lost for these.
+    static func polygon(_ polygon: ExpressiveRoundedPolygon) -> ExpressiveMaterialShape {
+        var points: [CGPoint] = []
+        for cubic in polygon.cubics where !cubic.isZeroLength {
+            // Enough steps that the sampling error stays under the interpolation error — the
+            // control polygon's length is a cheap upper bound on the curve's own.
+            let span = distance(cubic.anchor0, cubic.control0)
+                + distance(cubic.control0, cubic.control1)
+                + distance(cubic.control1, cubic.anchor1)
+            let steps = Swift.min(Swift.max(Int((span / 0.004).rounded(.up)), 1), 256)
+            for step in 0..<steps {
+                points.append(cubic.point(at: Double(step) / Double(steps)))
+            }
+        }
+        return outline(points, centre: polygon.centre)
+    }
+
+    private static func distance(_ a: CGPoint, _ b: CGPoint) -> Double {
+        Double(((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).squareRoot())
+    }
+
+    /// Built from a polyline: each point is turned into an angle and a radius, and the radii are
+    /// scaled so the furthest is 1 — which is what keeps a morph between two shapes a change of
+    /// shape rather than a resize.
     static func outline(_ points: [CGPoint], centre: CGPoint) -> ExpressiveMaterialShape {
         // Straight edges have to be walked, not just sampled at their ends: interpolating radius
         // between two vertices bows the edge outward, which is what turns a pentagon into a blob.
@@ -91,105 +112,39 @@ public struct ExpressiveMaterialShape: Sendable {
         }
     }
 
-    /// `MaterialShapes.customPolygon` — points repeated around the centre, then rounded.
-    static func custom(
-        _ vertices: [RoundedVertex],
-        reps: Int,
-        mirroring: Bool = false,
-        rotation: Double = 0
-    ) -> ExpressiveMaterialShape {
-        let centre = CGPoint(x: 0.5, y: 0.5)
-        let repeated = ExpressiveRoundedPolygon.repeated(vertices, reps: reps, centre: centre, mirroring: mirroring)
-        let turned = rotation == 0
-            ? repeated
-            : repeated.map { RoundedVertex(point: ExpressiveRoundedPolygon.rotate($0.point, degrees: rotation, around: centre), rounding: $0.rounding) }
-        return outline(ExpressiveRoundedPolygon.outline(turned), centre: centre)
-    }
-
-    /// `RoundedPolygon.star`.
-    static func star(
-        points: Int,
-        innerRadius: Double,
-        rounding: Double,
-        rotation: Double = 0
-    ) -> ExpressiveMaterialShape {
-        let centre = CGPoint.zero
-        let vertices = ExpressiveRoundedPolygon.star(points: points, innerRadius: innerRadius, rounding: rounding)
-        let turned = rotation == 0
-            ? vertices
-            : vertices.map { RoundedVertex(point: ExpressiveRoundedPolygon.rotate($0.point, degrees: rotation, around: centre), rounding: $0.rounding) }
-        return outline(ExpressiveRoundedPolygon.outline(turned), centre: centre)
-    }
-
     /// The same shape, turned by `rotation` radians.
     public func rotated(by rotation: Double) -> ExpressiveMaterialShape {
         let radius = self.radius
         return ExpressiveMaterialShape { angle in radius(angle - rotation) }
     }
-
-    /// An ellipse with the given aspect, turned by `rotation` radians.
-    static func ellipse(aspect: Double, rotation: Double = 0) -> ExpressiveMaterialShape {
-        ExpressiveMaterialShape { angle in
-            let turned = angle - rotation
-            let x = cos(turned)
-            let y = sin(turned) / aspect
-            return 1 / (x * x + y * y).squareRoot()
-        }
-    }
 }
 
 public extension ExpressiveMaterialShape {
-    /// `MaterialShapes.Circle`.
+    /// `MaterialShapes.Circle`. Given exactly rather than sampled — a circle's radius is its
+    /// radius at every angle, and the ten-sided polygon Material builds it from is only an
+    /// approximation of that.
     static let circle = ExpressiveMaterialShape { _ in 1 }
 
-    /// `MaterialShapes.Oval` — a circle squashed to 0.64 and turned back 45°.
-    static let oval = ellipse(aspect: 0.64, rotation: -.pi / 4)
+    /// `MaterialShapes.Oval`.
+    static let oval = polygon(ExpressiveMaterialShapes.oval)
 
     /// `MaterialShapes.Pill`.
-    static let pill = custom(
-        [
-            RoundedVertex(0.961, 0.039, 0.426),
-            RoundedVertex(1.001, 0.428),
-            RoundedVertex(1.000, 0.609, 1.000)
-        ],
-        reps: 2,
-        mirroring: true
-    )
+    static let pill = polygon(ExpressiveMaterialShapes.pill)
 
     /// `MaterialShapes.Pentagon`.
-    static let pentagon = custom(
-        [
-            RoundedVertex(0.500, -0.009, 0.172),
-            RoundedVertex(1.030, 0.365, 0.164),
-            RoundedVertex(0.828, 0.970, 0.169)
-        ],
-        reps: 1,
-        mirroring: true
-    )
+    static let pentagon = polygon(ExpressiveMaterialShapes.pentagon)
 
-    /// `MaterialShapes.Sunny` — eight points at an inner radius of 0.8, rounded by 0.15.
-    static let sunny = star(points: 8, innerRadius: 0.8, rounding: 0.15)
+    /// `MaterialShapes.Sunny`.
+    static let sunny = polygon(ExpressiveMaterialShapes.sunny)
 
     /// `MaterialShapes.Cookie4Sided`.
-    static let cookie4Sided = custom(
-        [
-            RoundedVertex(1.237, 1.236, 0.258),
-            RoundedVertex(0.500, 0.918, 0.233)
-        ],
-        reps: 4
-    )
+    static let cookie4Sided = polygon(ExpressiveMaterialShapes.cookie4Sided)
 
-    /// `MaterialShapes.Cookie9Sided` — nine points at 0.8, rounded by 0.5, stood on a vertex.
-    static let cookie9Sided = star(points: 9, innerRadius: 0.8, rounding: 0.5, rotation: -90)
+    /// `MaterialShapes.Cookie9Sided`.
+    static let cookie9Sided = polygon(ExpressiveMaterialShapes.cookie9Sided)
 
-    /// `MaterialShapes.SoftBurst` — ten soft lobes.
-    static let softBurst = custom(
-        [
-            RoundedVertex(0.193, 0.277, 0.053),
-            RoundedVertex(0.176, 0.055, 0.053)
-        ],
-        reps: 10
-    )
+    /// `MaterialShapes.SoftBurst`.
+    static let softBurst = polygon(ExpressiveMaterialShapes.softBurst)
 
     /// `LoadingIndicatorDefaults.IndeterminateIndicatorPolygons`, in Material's own order.
     static let indeterminateSequence: [ExpressiveMaterialShape] = [
@@ -199,6 +154,7 @@ public extension ExpressiveMaterialShape {
     /// `LoadingIndicatorDefaults.DeterminateIndicatorPolygons`: a circle opening into a soft burst.
     static let determinateSequence: [ExpressiveMaterialShape] = [.circle, .softBurst]
 }
+
 
 public extension Array where Element == ExpressiveMaterialShape {
     /// The path of `self[index]` morphed `progress` of the way into the next shape, drawn to fill
