@@ -27,6 +27,10 @@ public struct ExpressiveColors: Equatable, Sendable {
     /// What is legible drawn on `primaryContainer` — and, on a control that has no container of its
     /// own, the accent itself: the switch's check glyph.
     public var onPrimaryContainer: Color
+    /// The step between `surfaceContainer` and `surfaceContainerHighest`. Material gives it to a
+    /// container that has to read as raised off the page without being a control of its own — the
+    /// search bar, whose level of elevation is spent on this token rather than on a shadow.
+    public var surfaceContainerHigh: Color
     /// The tinted-elevated surface. An inactive switch track.
     public var surfaceContainerHighest: Color
     /// Borders and inactive control parts that still need to read as a control.
@@ -86,7 +90,8 @@ public struct ExpressiveColors: Equatable, Sendable {
         onTertiaryContainer: Color = Color(.sRGB, red: 49 / 255, green: 17 / 255, blue: 29 / 255, opacity: 1),
         inverseSurface: Color = Color(.sRGB, red: 50 / 255, green: 47 / 255, blue: 53 / 255, opacity: 1),
         inverseOnSurface: Color = Color(.sRGB, red: 245 / 255, green: 239 / 255, blue: 247 / 255, opacity: 1),
-        inversePrimary: Color = Color(.sRGB, red: 208 / 255, green: 188 / 255, blue: 255 / 255, opacity: 1)
+        inversePrimary: Color = Color(.sRGB, red: 208 / 255, green: 188 / 255, blue: 255 / 255, opacity: 1),
+        surfaceContainerHigh: Color = Color(.sRGB, red: 236 / 255, green: 230 / 255, blue: 240 / 255, opacity: 1)
     ) {
         self.primary = primary
         self.onPrimary = onPrimary
@@ -103,6 +108,7 @@ public struct ExpressiveColors: Equatable, Sendable {
         self.inverseSurface = inverseSurface
         self.inverseOnSurface = inverseOnSurface
         self.inversePrimary = inversePrimary
+        self.surfaceContainerHigh = surfaceContainerHigh
         self.onPrimaryContainer = onPrimaryContainer
         self.surfaceContainerHighest = surfaceContainerHighest
         self.outline = outline
@@ -134,7 +140,8 @@ public extension ExpressiveColors {
         onTertiaryContainer: Color(hex: 0x31111D),
         inverseSurface: Color(hex: 0x322F35),
         inverseOnSurface: Color(hex: 0xF5EFF7),
-        inversePrimary: Color(hex: 0xD0BCFF)
+        inversePrimary: Color(hex: 0xD0BCFF),
+        surfaceContainerHigh: Color(hex: 0xECE6F0)
     )
 
     static let baselineDark = ExpressiveColors(
@@ -156,7 +163,8 @@ public extension ExpressiveColors {
         // Inverted, so the dark scheme's inverse surface is the light scheme's surface and back.
         inverseSurface: Color(hex: 0xE6E0E9),
         inverseOnSurface: Color(hex: 0x322F35),
-        inversePrimary: Color(hex: 0x6750A4)
+        inversePrimary: Color(hex: 0x6750A4),
+        surfaceContainerHigh: Color(hex: 0x2B2930)
     )
 }
 

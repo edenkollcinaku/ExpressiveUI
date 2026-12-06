@@ -74,6 +74,7 @@ spec names rather than at ones tuned by hand.
 | Split button | `ExpressiveSplitButton` | [Docs/SplitButton.md](Docs/SplitButton.md) |
 | Menu | `ExpressiveMenu` | [Docs/Menu.md](Docs/Menu.md) |
 | Navigation bar | `ExpressiveNavigationBar` | [Docs/NavigationBar.md](Docs/NavigationBar.md) |
+| Search | `ExpressiveSearchBar` | [Docs/Search.md](Docs/Search.md) |
 | Snackbar | `ExpressiveSnackbarHost` | [Docs/Snackbar.md](Docs/Snackbar.md) |
 | Slider | `ExpressiveSlider`, `ExpressiveRangeSlider` | [Docs/Slider.md](Docs/Slider.md) |
 | Loading indicator | `ExpressiveLoadingIndicator` | [Docs/LoadingIndicator.md](Docs/LoadingIndicator.md) |
@@ -93,6 +94,8 @@ spec names rather than at ones tuned by hand.
 ![A navigation bar, light and dark](Docs/Images/navigation-bar-overview.png)
 
 ![A snackbar, light and dark](Docs/Images/snackbar-overview.png)
+
+![A search bar, empty, with a query, and disabled, light and dark](Docs/Images/search-overview.png)
 
 ![Sliders at four values, stepped, and a range, light and dark](Docs/Images/slider-overview.png)
 
