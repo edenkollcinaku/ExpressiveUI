@@ -19,7 +19,7 @@ Extracted from a shipping app, so every component here is one that survived real
 ## Install
 
 ```swift
-.package(url: "https://github.com/edenkollcinaku/ExpressiveUI.git", from: "0.5.0")
+.package(url: "https://github.com/edenkollcinaku/ExpressiveUI.git", from: "0.7.0")
 ```
 
 Requires iOS 16 / macOS 13.
