@@ -211,10 +211,16 @@ final class CarouselScrollProbe: NSView {
 
     private var owner = Owner.parent
     private var velocity = CarouselVelocityTracker()
+    /// The end of a turn of a smooth wheel, which is however long after its last event.
+    private var endOfTurn: DispatchWorkItem?
+    /// `ScrollProgressTimeout`.
+    private static let turnTimeout: TimeInterval = 0.05
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil, owner == .carousel { scroller?.endDrag(velocity: 0) }
+        guard window == nil else { return }
+        if owner == .carousel { scroller?.endDrag(velocity: 0) }
+        endOfTurn?.perform()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -226,6 +232,9 @@ final class CarouselScrollProbe: NSView {
         guard let scroller else { return super.scrollWheel(with: event) }
         let distance = (isRightToLeft ? 1 : -1) * event.scrollingDeltaX
         let isHorizontal = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+
+        // Another hand on it ends the turn of a wheel.
+        if !event.phase.isEmpty { endOfTurn?.perform() }
 
         // Fingers resting on the trackpad stop the carousel as a finger on it would.
         if event.phase.contains(.mayBegin), scroller.isMoving {
@@ -240,10 +249,11 @@ final class CarouselScrollProbe: NSView {
             if owner == .carousel, !scroller.isDragging { scroller.beginDrag() }
         }
 
-        // A wheel has no phases, only notches.
+        // A wheel has no phases, only notches, or else a stream of points.
         if event.phase.isEmpty, event.momentumPhase.isEmpty {
             guard isHorizontal else { return super.scrollWheel(with: event) }
-            scroller.turnWheel(by: event.hasPreciseScrollingDeltas ? distance / CarouselScroller.wheelNotch : distance)
+            guard event.hasPreciseScrollingDeltas else { return scroller.turnWheel(by: distance) }
+            turn(by: distance, at: event.timestamp, with: event)
             return
         }
 
@@ -259,6 +269,35 @@ final class CarouselScrollProbe: NSView {
         } else if event.phase.contains(.cancelled) {
             scroller.endDrag(velocity: 0)
         }
+    }
+
+    /// A wheel without notches: the row goes along with it, and lands when no more comes, as in
+    /// `MouseWheelScrollingLogic`. Many small events are one turn.
+    private func turn(by distance: CGFloat, at time: TimeInterval, with event: NSEvent) {
+        guard let scroller else { return }
+        if endOfTurn == nil {
+            guard !scroller.isDragging, scroller.canScroll(distance) else { return super.scrollWheel(with: event) }
+            velocity = CarouselVelocityTracker()
+            scroller.beginDrag()
+        }
+        // Nothing gives at the end of the list: only a finger stretches it.
+        scroller.drag(by: distance, stretches: false)
+        velocity.add(distance, at: time)
+
+        endOfTurn?.cancel()
+        let end = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            // It is still due after it has been brought forward, and would end the next turn.
+            endOfTurn?.cancel()
+            endOfTurn = nil
+            let measured = velocity.velocity(at: time)
+            // One event by itself has no velocity: it is taken for a tenth of a second, and no faster than
+            // `AnimationSpeed`.
+            let assumed = min(max(distance / 0.1, -1000), 1000)
+            scroller.endDrag(velocity: measured == 0 ? assumed : measured)
+        }
+        endOfTurn = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.turnTimeout, execute: end)
     }
 }
 #endif

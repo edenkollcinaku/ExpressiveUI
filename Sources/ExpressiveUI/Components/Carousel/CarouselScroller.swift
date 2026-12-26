@@ -106,8 +106,10 @@ final class CarouselScroller: ObservableObject {
         onChange()
     }
 
-    /// - Parameter distance: Points towards the end of the list.
-    func drag(by distance: CGFloat) {
+    /// - Parameters:
+    ///   - distance: Points towards the end of the list.
+    ///   - stretches: Whether the row gives way past its ends.
+    func drag(by distance: CGFloat, stretches: Bool = true) {
         guard isDragging, distance.isFinite, distance != 0 else { return }
         dragged += distance
         // A pull is let out again before the items move.
@@ -115,7 +117,7 @@ final class CarouselScroller: ObservableObject {
         let target = offset + distance - relaxed
         move(to: target)
         // A carousel with nowhere to scroll does not stretch either.
-        guard metrics.maxScrollOffset > 0 else { return }
+        guard stretches, metrics.maxScrollOffset > 0 else { return }
         let width = metrics.strategy.availableSpace
         let pull = min(max(pull + relaxed + target - metrics.clampedOffset(target), -width), width)
         if pull != self.pull { self.pull = pull }

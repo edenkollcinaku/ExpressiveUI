@@ -192,7 +192,8 @@ reached its end lets the pager have the drag. A drag that starts on a button scr
 it.
 
 On a Mac and an iPad, a two-finger swipe on a trackpad scrolls. On a Mac, one notch of a sideways wheel
-is one item, or 64pt when uncontained, and the mouse can drag the row, which it cannot on Android.
+is one item, or 64pt when uncontained. A wheel without notches takes the row along, and the row lands on
+an item when the wheel stops. The mouse can drag the row, which it cannot on Android.
 
 ## Accessibility
 
