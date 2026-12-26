@@ -175,6 +175,33 @@ final class ExpressiveSnackbarTests: XCTestCase {
         _ = await showing.value
     }
 
+    /// A white snackbar on a white page is white the whole way in, or its shadow is showing through it.
+    func testItFadesAsOnePicture() async throws {
+        let state = ExpressiveSnackbarHostState()
+        let white = CGRect(x: 100, y: 100, width: 200, height: 48)
+        let window = offscreenWindow(
+            Color.white.overlay(alignment: .topLeading) {
+                ExpressiveSnackbarHost(state) { _ in
+                    Rectangle().fill(.white).expressiveElevation(.level3).frame(width: white.width, height: white.height)
+                }
+                .offset(x: white.minX, y: white.minY)
+            }
+            .expressiveMotion(.slow), size: CGSize(width: 402, height: 400)
+        )
+        defer { window.close() }
+        let showing = Task { await state.showSnackbar("Saved", duration: .indefinite) }
+        for _ in 0..<4 { await Task.yield() }
+        // A quarter of the way, on the slow springs.
+        settle(0.5)
+        let below = try (0..<12).map {
+            try colour(at: CGRect(x: white.midX, y: white.maxY - 6 + CGFloat($0), width: 0, height: 0), in: window).redComponent
+        }
+        XCTAssertLessThan(try XCTUnwrap(below.min()), 0.995, "there is no shadow yet")
+        XCTAssertEqual(try colour(at: white, in: window).redComponent, 1, accuracy: 0.002)
+        state.dismissCurrent()
+        _ = await showing.value
+    }
+
     func testTheCallSitesCompile() {
         let state = ExpressiveSnackbarHostState()
         _ = ExpressiveSnackbar(message: "Saved")

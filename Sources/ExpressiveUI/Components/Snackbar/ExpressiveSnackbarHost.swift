@@ -223,6 +223,8 @@ public struct ExpressiveSnackbarHost<Content: View>: View {
                     .accessibilityLabel(Text(paneTitle))
                     .accessibilityAction(.escape) { data.dismiss() }
                     .modifier(ExpressiveSnackbarAnnouncement(message: data.message, actionLabel: data.actionLabel))
+                    // Fades as one picture. The shadow would show through the half-faded container otherwise.
+                    .compositingGroup()
                     .id(data.id)
                     .transition(transition)
             }
