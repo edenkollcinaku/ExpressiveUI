@@ -18,6 +18,8 @@ final class ExpressivePresentationState: ObservableObject {
     @Published var isVisible = false
     /// The presenting view, in the window's coordinates.
     @Published var anchor: CGRect = .zero
+    /// Whether it was last told to come or to go in a transaction that `disablesAnimations`.
+    var isImmediate = false
     /// The part of the window the content covers. Only a pass-through layer needs it: it is how the
     /// window knows which touches are its own.
     var contentFrame: CGRect = .zero
@@ -25,6 +27,10 @@ final class ExpressivePresentationState: ObservableObject {
 
 private struct ExpressivePresentationVisibleKey: EnvironmentKey {
     static let defaultValue = true
+}
+
+private struct ExpressivePresentationImmediateKey: EnvironmentKey {
+    static let defaultValue = false
 }
 
 private struct ExpressivePresentationAnchorKey: EnvironmentKey {
@@ -41,6 +47,13 @@ extension EnvironmentValues {
     var expressivePresentationIsVisible: Bool {
         get { self[ExpressivePresentationVisibleKey.self] }
         set { self[ExpressivePresentationVisibleKey.self] = newValue }
+    }
+
+    /// Whether the page asked for this change of ``expressivePresentationIsVisible`` without an
+    /// animation, for content that can be shown and hidden at once.
+    var expressivePresentationIsImmediate: Bool {
+        get { self[ExpressivePresentationImmediateKey.self] }
+        set { self[ExpressivePresentationImmediateKey.self] = newValue }
     }
 
     /// The frame of the view that presented this layer, in the layer's own global coordinates.
@@ -68,6 +81,8 @@ extension View {
     /// is to leave in.
     ///
     /// - Parameters:
+    ///   - staysEnabled: Whether the layer is enabled even while the view that presents it is not, for
+    ///     one that covers the way back. What is to be disabled in it is then for the layer to say.
     ///   - onDismissRequest: The Escape key, or VoiceOver's two-finger scrub — what the back gesture
     ///     is on Android. Defaults to setting the binding false.
     ///   - onOutsidePress: For a pass-through layer, a finger or a click landing anywhere it does not
@@ -76,6 +91,7 @@ extension View {
         isPresented: Binding<Bool>,
         style: ExpressivePresentationStyle = .modal,
         exitDuration: TimeInterval,
+        staysEnabled: Bool = false,
         onDismissRequest: (() -> Void)? = nil,
         onOutsidePress: (() -> Void)? = nil,
         @ViewBuilder layer: () -> Layer
@@ -93,6 +109,7 @@ extension View {
                         frame: frame,
                         style: style,
                         exitDuration: exitDuration,
+                        staysEnabled: staysEnabled,
                         onDismissRequest: onDismissRequest ?? { isPresented.wrappedValue = false },
                         onOutsidePress: onOutsidePress,
                         layer: layer
@@ -120,6 +137,7 @@ private struct ExpressivePresentedLayer<Layer: View>: View {
                 state.contentFrame = frame
             }
             .environment(\.expressivePresentationIsVisible, state.isVisible)
+            .environment(\.expressivePresentationIsImmediate, state.isImmediate)
             .environment(\.expressivePresentationAnchor, state.anchor)
             .environment(\.expressivePresentationDismiss, dismiss)
             // A dialog that a button of a group opens is not in the group.
@@ -178,6 +196,7 @@ final class ExpressivePresentationController {
         style: ExpressivePresentationStyle,
         exitDuration: TimeInterval,
         environment: EnvironmentValues,
+        staysEnabled: Bool = false,
         transaction: Transaction,
         onDismissRequest: @escaping () -> Void,
         onOutsidePress: (() -> Void)?,
@@ -185,6 +204,10 @@ final class ExpressivePresentationController {
         anchor: ExpressiveAnchorView
     ) {
         change.note(transaction)
+        // In the layer's own copy. Set on the page, with `environment(_:_:)` around the presenting view,
+        // it has buttons on iOS act in the layer that are disabled there.
+        var environment = environment
+        if staysEnabled { environment.isEnabled = true }
         // A tooltip that is tabbed into takes the keyboard from then on.
         if style != self.style { window?.setStyle(style) }
         self.style = style
@@ -199,6 +222,7 @@ final class ExpressivePresentationController {
             )
         }
 
+        if isPresented != wantsPresentation { state.isImmediate = transaction.disablesAnimations }
         if isPresented {
             removal?.cancel()
             removal = nil
@@ -329,6 +353,7 @@ private struct ExpressivePresenter<Layer: View>: UIViewRepresentable {
     let frame: CGRect
     let style: ExpressivePresentationStyle
     let exitDuration: TimeInterval
+    let staysEnabled: Bool
     let onDismissRequest: () -> Void
     let onOutsidePress: (() -> Void)?
     let layer: Layer
@@ -345,7 +370,7 @@ private struct ExpressivePresenter<Layer: View>: UIViewRepresentable {
     func updateUIView(_ view: ExpressiveAnchorView, context: Context) {
         context.coordinator.update(
             isPresented: isPresented, style: style, exitDuration: exitDuration,
-            environment: context.environment, transaction: context.transaction,
+            environment: context.environment, staysEnabled: staysEnabled, transaction: context.transaction,
             onDismissRequest: onDismissRequest, onOutsidePress: onOutsidePress,
             layer: layer, anchor: view
         )
@@ -527,6 +552,7 @@ private struct ExpressivePresenter<Layer: View>: NSViewRepresentable {
     let frame: CGRect
     let style: ExpressivePresentationStyle
     let exitDuration: TimeInterval
+    let staysEnabled: Bool
     let onDismissRequest: () -> Void
     let onOutsidePress: (() -> Void)?
     let layer: Layer
@@ -543,7 +569,7 @@ private struct ExpressivePresenter<Layer: View>: NSViewRepresentable {
     func updateNSView(_ view: ExpressiveAnchorView, context: Context) {
         context.coordinator.update(
             isPresented: isPresented, style: style, exitDuration: exitDuration,
-            environment: context.environment, transaction: context.transaction,
+            environment: context.environment, staysEnabled: staysEnabled, transaction: context.transaction,
             onDismissRequest: onDismissRequest, onOutsidePress: onOutsidePress,
             layer: layer, anchor: view
         )
