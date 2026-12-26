@@ -1,0 +1,318 @@
+import SwiftUI
+
+/// How much a text field stands out from the page.
+public enum ExpressiveTextFieldVariant: Sendable, Hashable {
+    /// `TextField`. A filled container with a line along its bottom edge: the more visible of the
+    /// two, for a field on its own or among other content.
+    case filled
+    /// `OutlinedTextField`. A border and nothing in it, for a form, where several fields together
+    /// would be heavy.
+    case outlined
+}
+
+/// Where a text field's label goes. Compose's `TextFieldLabelPosition`.
+///
+/// `isAlwaysMinimized` keeps the label small, so that the placeholder, prefix and suffix are seen in
+/// an empty field too. Without it the label lies where the text will be until the field is focused
+/// or has text.
+public enum ExpressiveTextFieldLabelPosition: Equatable {
+    /// Over the text, inside the container. A filled field's own.
+    case inside(
+        isAlwaysMinimized: Bool = false,
+        minimizedAlignment: HorizontalAlignment = .leading,
+        expandedAlignment: HorizontalAlignment = .leading
+    )
+    /// Inside while it is expanded, in a gap in the border once it is not. An outlined field's own.
+    case cutout(
+        isAlwaysMinimized: Bool = false,
+        minimizedAlignment: HorizontalAlignment = .leading,
+        expandedAlignment: HorizontalAlignment = .leading
+    )
+    /// On top of the container, and always small.
+    case above(alignment: HorizontalAlignment = .leading)
+
+    /// `showExpandedLabel`.
+    var expands: Bool {
+        switch self {
+        case let .inside(isAlwaysMinimized, _, _), let .cutout(isAlwaysMinimized, _, _): return !isAlwaysMinimized
+        case .above: return false
+        }
+    }
+
+    var minimizedAlignment: HorizontalAlignment {
+        switch self {
+        case let .inside(_, alignment, _), let .cutout(_, alignment, _), let .above(alignment): return alignment
+        }
+    }
+
+    var expandedAlignment: HorizontalAlignment {
+        switch self {
+        case let .inside(_, _, alignment), let .cutout(_, _, alignment), let .above(alignment): return alignment
+        }
+    }
+
+    var placement: ExpressiveTextFieldGeometry.Label {
+        switch self {
+        case .inside: return .inside
+        case .cutout: return .cutout
+        case .above: return .above
+        }
+    }
+}
+
+/// How many lines a text field shows. Compose's `TextFieldLineLimits`.
+public enum ExpressiveTextFieldLineLimits: Equatable, Sendable {
+    /// One line, which scrolls sideways.
+    case singleLine
+    /// Grows with the text, from the first number of lines to the second, and scrolls past that.
+    case multiLine(ClosedRange<Int> = 1...Int.max)
+
+    var range: ClosedRange<Int> {
+        switch self {
+        case .singleLine:
+            return 1...1
+        case let .multiLine(range):
+            let lower = max(range.lowerBound, 1)
+            return lower...max(range.upperBound, lower)
+        }
+    }
+}
+
+/// Material 3's text field, filled or outlined.
+///
+/// ```swift
+/// ExpressiveTextField("Email", text: $email)
+///
+/// ExpressiveTextField(
+///     "Email", text: $email, variant: .outlined, supportingText: "We never share it"
+/// ) {
+///     Image(systemName: "envelope")
+/// }
+/// ```
+///
+/// The text itself is a SwiftUI `TextField`, so everything that shapes one works from the outside:
+/// `keyboardType`, `textContentType`, `submitLabel`, `onSubmit`, `focused`, `disabled`. A tap
+/// anywhere on the container focuses it, as on Android.
+///
+/// The field is as wide as it is offered. Left to itself — `fixedSize()` — it is 280, and grows with
+/// its text.
+///
+/// For a password use ``ExpressiveSecureField``.
+public struct ExpressiveTextField<
+    Label: View, Placeholder: View, LeadingIcon: View, TrailingIcon: View,
+    Prefix: View, Suffix: View, SupportingText: View
+>: View {
+    @FocusState private var isFocused: Bool
+
+    private let text: Binding<String>
+    private let appearance: ExpressiveTextFieldAppearance
+    private let lineLimits: ExpressiveTextFieldLineLimits
+    private let isError: Bool
+    private let errorMessage: LocalizedStringResource
+    private let isReadOnly: Bool
+    private let label: Label
+    private let placeholder: Placeholder
+    private let leadingIcon: LeadingIcon
+    private let trailingIcon: TrailingIcon
+    private let prefix: Prefix
+    private let suffix: Suffix
+    private let supportingText: SupportingText
+
+    /// A text field whose every slot is a view of yours.
+    ///
+    /// - Parameters:
+    ///   - lineLimits: `lineLimits`. One line unless you say otherwise.
+    ///   - labelPosition: `labelPosition`. Nil is the variant's own.
+    ///   - isError: draws the field in the error colours and tells assistive technology.
+    ///   - errorMessage: what is wrong, for VoiceOver. It is not drawn: put it in `supportingText`
+    ///     too if it should be.
+    ///   - isReadOnly: the text can be focused, selected and copied, but not changed.
+    ///   - contentPadding: `contentPadding`, the room between the container and what is in it.
+    ///   - minHeight: `TextFieldDefaults.MinHeight`. Less makes a dense field, together with a
+    ///     smaller `contentPadding`; more makes a tall one.
+    ///   - shape: Nil is Material's. `ExpressiveCornerShape(12)` is Compose's `roundedShape`.
+    ///   - textStyle: the role the text is set in.
+    public init(
+        text: Binding<String>,
+        variant: ExpressiveTextFieldVariant = .filled,
+        lineLimits: ExpressiveTextFieldLineLimits = .singleLine,
+        labelPosition: ExpressiveTextFieldLabelPosition? = nil,
+        isError: Bool = false,
+        errorMessage: LocalizedStringResource = "Invalid input",
+        isReadOnly: Bool = false,
+        contentPadding: EdgeInsets? = nil,
+        minHeight: CGFloat = 56,
+        shape: ExpressiveCornerShape? = nil,
+        colors: ExpressiveTextFieldColors = ExpressiveTextFieldColors(),
+        textStyle: KeyPath<ExpressiveTypography, ExpressiveTextStyle> = \.bodyLarge,
+        @ViewBuilder label: () -> Label,
+        @ViewBuilder placeholder: () -> Placeholder = { EmptyView() },
+        @ViewBuilder leadingIcon: () -> LeadingIcon = { EmptyView() },
+        @ViewBuilder trailingIcon: () -> TrailingIcon = { EmptyView() },
+        @ViewBuilder prefix: () -> Prefix = { EmptyView() },
+        @ViewBuilder suffix: () -> Suffix = { EmptyView() },
+        @ViewBuilder supportingText: () -> SupportingText = { EmptyView() }
+    ) {
+        self.text = text
+        self.lineLimits = lineLimits
+        self.isError = isError
+        self.errorMessage = errorMessage
+        self.isReadOnly = isReadOnly
+        self.label = label()
+        self.placeholder = placeholder()
+        self.leadingIcon = leadingIcon()
+        self.trailingIcon = trailingIcon()
+        self.prefix = prefix()
+        self.suffix = suffix()
+        self.supportingText = supportingText()
+        appearance = ExpressiveTextFieldAppearance(
+            variant: variant,
+            labelPosition: labelPosition,
+            contentPadding: contentPadding,
+            minHeight: minHeight,
+            shape: shape,
+            colors: colors,
+            textStyle: textStyle
+        )
+    }
+
+    public var body: some View {
+        ExpressiveTextFieldDecoration(
+            appearance: appearance,
+            isEmpty: text.wrappedValue.isEmpty,
+            isFocused: isFocused,
+            isError: isError,
+            errorMessage: errorMessage,
+            lineLimits: lineLimits
+        ) {
+            input.focused($isFocused)
+        } label: {
+            label
+        } placeholder: {
+            placeholder
+        } leadingIcon: {
+            leadingIcon
+        } trailingIcon: {
+            trailingIcon
+        } prefix: {
+            prefix
+        } suffix: {
+            suffix
+        } supportingText: {
+            supportingText
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { focus() }
+    }
+
+    @ViewBuilder
+    private var input: some View {
+        if isReadOnly {
+            ExpressiveReadOnlyText(text: text.wrappedValue, isSingleLine: lineLimits == .singleLine)
+        } else {
+            // The placeholder is drawn by the decoration: the platform's own cannot fade in behind
+            // the label.
+            TextField(text: text, axis: lineLimits == .singleLine ? .horizontal : .vertical) { EmptyView() }
+                .textFieldStyle(.plain)
+                // How many lines are shown is the layout's business. The platform's own count leaves
+                // out the leading, and shows two lines and a bit of a field asked for three.
+                .lineLimit(1...)
+        }
+    }
+
+    private func focus() {
+        isFocused = true
+        guard isReadOnly else { return }
+        // Text that is not a field loses the focus again to the keyboard going away, if there was
+        // one up, so it is asked for once more when that is over.
+        DispatchQueue.main.async { isFocused = true }
+    }
+}
+
+public extension ExpressiveTextField
+where Label == Text?, Placeholder == Text?, Prefix == Text?, Suffix == Text?, SupportingText == Text? {
+    /// A text field whose words are plain text. The other initialiser takes views, and so a string
+    /// that is only known at run time: `Text(verbatim: name)`.
+    ///
+    /// See the other initialiser for the parameters.
+    init(
+        _ label: LocalizedStringKey? = nil,
+        text: Binding<String>,
+        variant: ExpressiveTextFieldVariant = .filled,
+        lineLimits: ExpressiveTextFieldLineLimits = .singleLine,
+        labelPosition: ExpressiveTextFieldLabelPosition? = nil,
+        placeholder: LocalizedStringKey? = nil,
+        prefix: LocalizedStringKey? = nil,
+        suffix: LocalizedStringKey? = nil,
+        supportingText: LocalizedStringKey? = nil,
+        isError: Bool = false,
+        errorMessage: LocalizedStringResource = "Invalid input",
+        isReadOnly: Bool = false,
+        contentPadding: EdgeInsets? = nil,
+        minHeight: CGFloat = 56,
+        shape: ExpressiveCornerShape? = nil,
+        colors: ExpressiveTextFieldColors = ExpressiveTextFieldColors(),
+        textStyle: KeyPath<ExpressiveTypography, ExpressiveTextStyle> = \.bodyLarge,
+        @ViewBuilder leadingIcon: () -> LeadingIcon = { EmptyView() },
+        @ViewBuilder trailingIcon: () -> TrailingIcon = { EmptyView() }
+    ) {
+        self.init(
+            text: text,
+            variant: variant,
+            lineLimits: lineLimits,
+            labelPosition: labelPosition,
+            isError: isError,
+            errorMessage: errorMessage,
+            isReadOnly: isReadOnly,
+            contentPadding: contentPadding,
+            minHeight: minHeight,
+            shape: shape,
+            colors: colors,
+            textStyle: textStyle,
+            label: { label.map { Text($0) } },
+            placeholder: { placeholder.map { Text($0) } },
+            leadingIcon: leadingIcon,
+            trailingIcon: trailingIcon,
+            prefix: { prefix.map { Text($0) } },
+            suffix: { suffix.map { Text($0) } },
+            supportingText: { supportingText.map { Text($0) } }
+        )
+    }
+}
+
+/// The text of a read-only field: it takes the focus, so the field looks focused, and can be selected
+/// and copied. A platform text field cannot be read-only without being disabled as well, and one
+/// that refuses every change would still bring up a keyboard.
+struct ExpressiveReadOnlyText: View {
+    let text: String
+    let isSingleLine: Bool
+
+    var body: some View {
+        // Text that is longer than the field is there to be read, so it scrolls as it does on Android.
+        ScrollView(isSingleLine ? .horizontal : .vertical, showsIndicators: !isSingleLine) {
+            Text(verbatim: isSingleLine ? text.replacingOccurrences(of: "\n", with: " ") : text)
+                .lineLimit(isSingleLine ? 1 : nil)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // What scrolls has no baseline of its own, and would be taken for something other than text.
+        .alignmentGuide(.firstTextBaseline) { _ in 0 }
+        .textSelection(.enabled)
+        .modifier(Focusable())
+        // One element, as a field is, which the decoration names. Left alone it is a scroll view with
+        // nothing in it to read.
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue(Text(verbatim: text))
+        .accessibilityAddTraits(.isStaticText)
+    }
+
+    /// iOS 16 has nothing to focus but fields and buttons. There the text can still be copied.
+    private struct Focusable: ViewModifier {
+        func body(content: Content) -> some View {
+            if #available(iOS 17.0, macOS 14.0, *) {
+                content.focusable(interactions: .edit).focusEffectDisabled()
+            } else {
+                content
+            }
+        }
+    }
+}
