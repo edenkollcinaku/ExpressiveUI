@@ -6,7 +6,9 @@ extension View {
     ///
     /// For something that is part of the page. A layer in a window of its own hears of both from there.
     func expressiveEscape(isActive: Bool, perform action: @escaping () -> Void) -> some View {
-        accessibilityAction(.escape) { if isActive { action() } }
+        // An action that is there and does nothing still answers for the scrub, and the page around this
+        // would never hear of it. Both sides are the same type, and no traits is nothing.
+        (isActive ? accessibilityAction(.escape, action) : accessibilityAddTraits([]))
             .background {
                 if isActive {
                     Button("", action: action)
