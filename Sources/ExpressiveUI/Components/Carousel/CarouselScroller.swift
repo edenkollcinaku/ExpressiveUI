@@ -23,6 +23,9 @@ final class CarouselScroller: ObservableObject {
     private(set) var metrics = CarouselMetrics.empty
     private(set) var isDragging = false
     var fling: ExpressiveCarouselFling = .singleAdvance
+    /// A slow finger leaves it at whichever item is closer, as a `LazyRow` that snaps does. A pager, which
+    /// is what a carousel is, goes by how far the finger went from where it landed.
+    var landsOnNearest = false
     /// Called after the position changes, or whether it is moving does.
     var onChange: () -> Void = {}
 
@@ -175,7 +178,7 @@ final class CarouselScroller: ObservableObject {
 
     /// Springs onto the item this movement ends at.
     private func land(velocity: CGFloat) {
-        let target = metrics.snapOffset(from: offset, velocity: velocity, dragged: dragged)
+        let target = metrics.snapOffset(from: offset, velocity: velocity, dragged: landsOnNearest ? 0 : dragged)
         landsWhenFinished = false
         guard abs(target - offset) > 0.01 else {
             move(to: target)
