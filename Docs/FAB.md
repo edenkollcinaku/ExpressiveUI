@@ -116,6 +116,19 @@ the icon changes halfway. The button keeps the space it started with, so nothing
 `alignment` says which corner of that space it closes down into. A small one has less than 56 to begin
 with, and stands out of its space by 8 on every side while it is on. Give it that much room.
 
+Off, it is `primaryContainer` and `onPrimaryContainer`. `colors:` replaces any of the four, and what is in
+between is mixed from them:
+
+```swift
+ExpressiveToggleFAB(
+    isOn: $isOpen,
+    colors: ExpressiveToggleFABColors(
+        container: colors.tertiaryContainer, icon: colors.onTertiaryContainer,
+        checkedContainer: colors.tertiary, checkedIcon: colors.onTertiary
+    )
+)
+```
+
 ## Accessibility
 
 A FAB is read as a button, by the title of its label. With a bare `Image` there is no title, so add an

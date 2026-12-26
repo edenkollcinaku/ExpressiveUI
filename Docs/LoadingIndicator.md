@@ -83,4 +83,6 @@ app is working. Android has no such setting for it.
 
 `ExpressiveMaterialShape` is what a sequence was made of before shapes could be morphed properly. Its
 seven values still work, in the initialiser that takes `shapes: [.pill, .sunny]`, and draw the same
-polygons. New code can leave it alone.
+polygons. Its `indeterminateSequence` and `determinateSequence` are the two sequences above, and
+`morphedPath(index:progress:in:)` on an array of them draws one moment of a morph. That works the morph out
+again on every call, which an `ExpressiveMorph` does once. New code can leave all of it alone.

@@ -65,3 +65,7 @@ the thresholds of a [navigation drawer](NavigationDrawer.md), and its scrim foll
 
 The sheet is a container with the headline's name, and the headline is a header. VoiceOver stays in a
 modal sheet while it is open, and its scrub closes it.
+
+The buttons are named *Close* and *Back*, and the page behind a modal sheet *Close sheet*.
+`labels: ExpressiveSideSheetLabels(close: "Close filters")` replaces any of them, and looks its strings up
+in your app's translations.

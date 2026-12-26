@@ -102,6 +102,20 @@ ExpressiveDivider().padding(.horizontal, 28)
 The sheet is `surfaceContainerLow` in a modal drawer and `surface` in the others. None of them casts a
 shadow. The colours of an item change at once when it is chosen, as they do on Android.
 
+An item takes other ones with `colors:`. A badge follows its label unless it is given a colour too:
+
+```swift
+ExpressiveNavigationDrawerItem(
+    "Spam", systemImage: "exclamationmark.octagon", isSelected: folder == .spam,
+    colors: ExpressiveNavigationDrawerItemColors(
+        selectedContainer: colors.errorContainer,
+        selectedIcon: colors.onErrorContainer, selectedText: colors.onErrorContainer
+    )
+) {
+    open(.spam)
+}
+```
+
 The label is `bodyLarge`. The tokens name `labelLarge`, but Compose does not read that one and leaves
 the label in the theme's default style.
 
@@ -116,6 +130,10 @@ dark as the drawer is open, so it follows the finger.
 The drawer is a container named *Navigation menu*. VoiceOver goes to a modal one when it opens and
 stays in it until it closes. The page behind is a button named *Close navigation menu*. A closed
 drawer cannot be reached by VoiceOver or the keyboard. The current destination is read as selected.
+
+The two names are Compose's own strings, in English. `labels: ExpressiveDrawerLabels(drawer: "Mailboxes",
+scrim: "Close mailboxes")` on any of the three drawers replaces them, and looks its strings up in your app's
+translations.
 
 ## Different from Android
 

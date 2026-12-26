@@ -138,7 +138,17 @@ ExpressiveVerticalDragHandle(isDragged: isDragged)
 | At rest | 4 x 48 | full | `outline` |
 | Pressed, dragged | 12 x 52 | medium, 12 | `onSurface` |
 
-The change is a snap on Android and is one here.
+The change is a snap on Android and is one here. `sizes:`, `shapes:` and `colors:` each take a value for
+the handle at rest, pressed and dragged. What you leave out stays as in the table.
+
+```swift
+ExpressiveVerticalDragHandle(
+    isDragged: isDragged,
+    sizes: ExpressiveDragHandleSizes(draggedSize: CGSize(width: 16, height: 64)),
+    colors: ExpressiveDragHandleColors(draggedColor: colors.primary),
+    shapes: ExpressiveDragHandleShapes(draggedShape: ExpressiveCornerShape(8))
+)
+```
 
 ## Geometry
 

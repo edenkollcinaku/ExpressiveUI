@@ -83,7 +83,8 @@ let chevron = ExpressiveRoundedPolygon(
 with the same factories Android has — `.regular(sides:)`, `.circle(sides:)`, `.rectangle(width:height:)`,
 `.star(pointsPerRadius:innerRadius:)` — and `.rotated(byDegrees:)`, `.scaled(x:y:)` and
 `.normalized()` to arrange the result. `cubics` gives the outline as Bézier segments if you want to
-draw or measure it yourself.
+draw or measure it yourself. Each is an `ExpressiveCubic`, with its two ends in `anchor0` and `anchor1`,
+the controls between them in `control0` and `control1`, and `point(at:)` for a place along it.
 
 An outline starts wherever its first corner is. That only matters to something drawn along it, such
 as a trimmed stroke, and `shape(startAngle:)` turns the polygon until it starts where you say, in

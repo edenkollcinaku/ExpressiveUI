@@ -84,6 +84,17 @@ ExpressiveTabRow(selection: $page) {
 }
 ```
 
+The built-in ones are views too, for an indicator that only needs another height or colour.
+`ExpressivePrimaryTabIndicator` has round ends, and goes with `matchesContentWidth: true`.
+`ExpressiveSecondaryTabIndicator` is square and as wide as the tab.
+
+```swift
+indicator: { context in
+    ExpressiveSecondaryTabIndicator(height: 2, color: colors.tertiary)
+        .expressiveTabIndicatorOffset(context)
+}
+```
+
 To follow a pager under the reader's finger, leave the modifier out and work the place out from
 `context.positions`: each has the tab's `leading`, `width` and `contentWidth`. Here `page` is how far the
 pages have been dragged, 1.5 being half way from the second to the third.
