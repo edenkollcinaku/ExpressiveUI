@@ -50,6 +50,27 @@ final class ExpressiveToggleButtonTests: XCTestCase {
         XCTAssertNil(palette(.outlined, on: true, ExpressiveToggleButtonColors(border: .red)).border)
     }
 
+    /// The disabled colour alone is enough to give any disabled button a border. A toggle has it while off.
+    func testABorderForTheDisabledStateIsEnoughByItself() {
+        let colors = ExpressiveToggleButtonColors(disabledBorder: .red)
+        let icon = ExpressiveIconButtonStyle.Variant.filled
+        for isOn in [false, true] {
+            XCTAssertNil(palette(.filled, on: isOn, colors).border)
+            XCTAssertEqual(palette(.filled, on: isOn, enabled: false, colors).border, isOn ? nil : .red)
+            let toggle = icon.togglePalette(
+                in: theme, surrounding: .orange, isEnabled: false, isOn: isOn, overriding: colors
+            )
+            XCTAssertEqual(toggle.border, isOn ? nil : .red)
+        }
+        let button = ExpressiveButtonColors(disabledBorder: .red)
+        XCTAssertEqual(
+            ExpressiveButtonStyle.Variant.filled.palette(in: theme, isEnabled: false, overriding: button).border, .red
+        )
+        XCTAssertEqual(
+            icon.palette(in: theme, surrounding: .orange, isEnabled: false, overriding: button).border, .red
+        )
+    }
+
     /// Disabled, only the shape is left to tell on from off.
     func testADisabledToggleLooksTheSameOnAndOff() {
         for variant in [Variant.filled, .elevated, .tonal] {

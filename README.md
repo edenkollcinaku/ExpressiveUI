@@ -71,6 +71,9 @@ ContentView()
 | Component | Style | Docs |
 | --- | --- | --- |
 | Button | `.buttonStyle(.expressive)` | [Docs/Button.md](Docs/Button.md) |
+| Toggle button | `.toggleStyle(.expressiveButton)` | [Docs/ToggleButton.md](Docs/ToggleButton.md) |
+| Icon button | `.buttonStyle(.expressiveIcon)` | [Docs/IconButton.md](Docs/IconButton.md) |
+| Icon toggle button | `.toggleStyle(.expressiveIcon)` | [Docs/IconButton.md](Docs/IconButton.md#icon-toggle-buttons) |
 | Carousel | `ExpressiveCarousel` | [Docs/Carousel.md](Docs/Carousel.md) |
 | Shapes | `ExpressiveMaterialShapes`, `ExpressiveRoundedPolygon`, `ExpressiveMorph` | [Docs/Shapes.md](Docs/Shapes.md) |
 | Switch | `.toggleStyle(.expressive)` | [Docs/Switch.md](Docs/Switch.md) |
