@@ -92,10 +92,13 @@ ContentView()
 | Menu | `ExpressiveMenu` | [Docs/Menu.md](Docs/Menu.md) |
 | Dropdown menu | `ExpressiveDropdownMenu` | [Docs/DropdownMenu.md](Docs/DropdownMenu.md) |
 | Navigation bar | `ExpressiveNavigationBar` | [Docs/NavigationBar.md](Docs/NavigationBar.md) |
+| Navigation drawer | `ExpressiveModalNavigationDrawer`, `ExpressiveDismissibleNavigationDrawer`, `ExpressivePermanentNavigationDrawer` | [Docs/NavigationDrawer.md](Docs/NavigationDrawer.md) |
 | Tabs | `ExpressiveTabRow`, `ExpressiveTab` | [Docs/Tabs.md](Docs/Tabs.md) |
 | Search | `ExpressiveSearchBar` | [Docs/Search.md](Docs/Search.md) |
 | Toolbar | `ExpressiveDockedToolbar`, `ExpressiveFloatingToolbar` | [Docs/Toolbar.md](Docs/Toolbar.md) |
 | Dialogs | `.expressiveAlert`, `.expressiveDialog`, `.expressiveFullScreenDialog` | [Docs/Dialog.md](Docs/Dialog.md) |
+| Bottom sheet | `.expressiveBottomSheet`, `ExpressiveBottomSheetScaffold` | [Docs/BottomSheet.md](Docs/BottomSheet.md) |
+| Side sheet | `.expressiveSideSheet` | [Docs/SideSheet.md](Docs/SideSheet.md) |
 | Tooltips | `.expressiveTooltip`, `.expressiveRichTooltip` | [Docs/Tooltip.md](Docs/Tooltip.md) |
 | Snackbar | `ExpressiveSnackbarHost`, `ExpressiveSnackbar` | [Docs/Snackbar.md](Docs/Snackbar.md) |
 | Text field | `ExpressiveTextField`, `ExpressiveSecureField` | [Docs/TextField.md](Docs/TextField.md) |

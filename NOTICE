@@ -41,12 +41,13 @@ stands on (androidx.compose.foundation, androidx.compose.animation, android.widg
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselParallax.swift
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselState.swift
 
-Derived from androidx.compose.material3 (AlertDialog, Badge, Card, Checkbox, Chip,
-FloatingActionButton, FloatingActionButtonMenu, HorizontalCenterOptically, Menu,
-OutlinedTextField, RadioButton, ScrollField, Scrollbar, Slider, Snackbar, SnackbarHost, Switch,
-Tab, TabRow, TextFieldDefaults, Tooltip, pulltorefresh, internal.BasicTooltip,
-internal.CircularWavyProgressModifiers, internal.Elevation,
-internal.LinearWavyProgressModifiers, internal.MenuPosition, internal.TextFieldImpl):
+Derived from androidx.compose.material3 (AlertDialog, Badge, BottomSheet, BottomSheetScaffold,
+Card, Checkbox, Chip, FloatingActionButton, FloatingActionButtonMenu,
+HorizontalCenterOptically, Menu, OutlinedTextField, RadioButton, ScrollField, Scrollbar,
+SheetDefaults, Slider, Snackbar, SnackbarHost, Switch, Tab, TabRow, TextFieldDefaults, Tooltip,
+pulltorefresh, internal.BasicTooltip, internal.CircularWavyProgressModifiers,
+internal.Elevation, internal.LinearWavyProgressModifiers, internal.MenuPosition,
+internal.TextFieldImpl):
 
     Sources/ExpressiveUI/Components/Badge/ExpressiveBadge.swift (placement)
     Sources/ExpressiveUI/Components/Buttons/ExpressiveOpticalCentring.swift
@@ -66,6 +67,7 @@ internal.LinearWavyProgressModifiers, internal.MenuPosition, internal.TextFieldI
     Sources/ExpressiveUI/Components/Scrollbar/ExpressiveScrollbar.swift
     Sources/ExpressiveUI/Components/Selection/ExpressiveCheckbox.swift
     Sources/ExpressiveUI/Components/Selection/ExpressiveRadioButton.swift
+    Sources/ExpressiveUI/Components/Sheet/ExpressiveSheetGeometry.swift
     Sources/ExpressiveUI/Components/Slider/ExpressiveSliderGeometry.swift
     Sources/ExpressiveUI/Components/Slider/ExpressiveSliderTouch.swift
     Sources/ExpressiveUI/Components/Slider/ExpressiveSliderValues.swift
@@ -82,6 +84,11 @@ internal.LinearWavyProgressModifiers, internal.MenuPosition, internal.TextFieldI
     Sources/ExpressiveUI/Components/Tooltip/ExpressiveTooltipPresentation.swift
     Sources/ExpressiveUI/Components/Tooltip/ExpressiveTooltipState.swift
     Sources/ExpressiveUI/Theme/ExpressiveSurface.swift (elevation per state and its timing)
+
+Derived from AnchoredDraggable and SnapFlingBehavior in androidx.compose.foundation.gestures, and
+from SpringSimulation and FloatDecayAnimationSpec in androidx.compose.animation.core:
+
+    Sources/ExpressiveUI/Components/Sheet/ExpressiveAnchoredDraggable.swift
 
 Derived from androidx.compose.foundation.pager (the fling and where it snaps to):
 
