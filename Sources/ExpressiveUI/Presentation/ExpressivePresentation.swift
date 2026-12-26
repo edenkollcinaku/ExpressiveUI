@@ -83,18 +83,21 @@ extension View {
         let layer = layer()
         return background(
             GeometryReader { proxy in
-                ExpressivePresenter(
-                    isPresented: isPresented.wrappedValue,
-                    // A platform view hears about its size and not about where it went, which is all
-                    // that changes when the page scrolls or the phone is turned. Reading the frame
-                    // here is what brings the presenter up to date then, and only while it matters.
-                    frame: isPresented.wrappedValue ? proxy.frame(in: .global) : .zero,
-                    style: style,
-                    exitDuration: exitDuration,
-                    onDismissRequest: onDismissRequest ?? { isPresented.wrappedValue = false },
-                    onOutsidePress: onOutsidePress,
-                    layer: layer
-                )
+                // A platform view hears about its size and not about where it went, which is all that
+                // changes when the page scrolls or the phone is turned. Reading the frame here is what
+                // brings the presenter up to date then, and only while it matters.
+                let frame = isPresented.wrappedValue ? proxy.frame(in: .global) : .zero
+                ExpressiveOnScreen {
+                    ExpressivePresenter(
+                        isPresented: isPresented.wrappedValue,
+                        frame: frame,
+                        style: style,
+                        exitDuration: exitDuration,
+                        onDismissRequest: onDismissRequest ?? { isPresented.wrappedValue = false },
+                        onOutsidePress: onOutsidePress,
+                        layer: layer
+                    )
+                }
             }
             .accessibilityHidden(true)
         )

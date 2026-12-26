@@ -314,9 +314,6 @@ where Data.Element: Identifiable {
     @Environment(\.isScrollEnabled) private var isScrollEnabled
     @AccessibilityFocusState private var spokenItem: Data.Element.ID?
     @FocusState private var focusedItem: Data.Element.ID?
-    /// `ImageRenderer` draws a warning sign where a platform view would be, and a carousel in a picture
-    /// has nobody to scroll it. By the time a task runs, the picture has been taken.
-    @State private var isOnScreen = false
 
     private struct Item: Identifiable {
         let index: Int
@@ -362,10 +359,10 @@ where Data.Element: Identifiable {
         .clipped()
         .contentShape(Rectangle())
         .overlay {
-            if isOnScreen {
+            ExpressiveOnScreen {
                 CarouselScrollInput(scroller: scroller, isEnabled: isScrollEnabled, isRightToLeft: isRightToLeft)
-                    .accessibilityHidden(true)
             }
+            .accessibilityHidden(true)
         }
         #if !canImport(UIKit)
         .modifier(CarouselMouseDrag(scroller: scroller, isEnabled: isScrollEnabled, isRightToLeft: isRightToLeft))
@@ -377,7 +374,6 @@ where Data.Element: Identifiable {
         // VoiceOver and the keyboard step into items that are cut off or out of view.
         .onChange(of: spokenItem) { bringIntoView($0, among: items(at: offset)) }
         .onChange(of: focusedItem) { bringIntoView($0, among: items(at: offset)) }
-        .task { isOnScreen = true }
         .onAppear {
             scroller.fling = fling
             scroller.layOut(metrics)

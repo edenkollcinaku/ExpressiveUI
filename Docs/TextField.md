@@ -219,5 +219,7 @@ The type follows Dynamic Type, and the field grows with it.
   plugged in it ends editing, as it does in any SwiftUI `TextField`, where Android breaks the line.
 - On the Mac the lines of a field of several are set closer than 24. The platform's field pays no heed
   to line spacing there.
+- `ImageRenderer` cannot draw the platform's text field, so a picture of a field comes without what is typed
+  in it.
 - iOS 16 cannot give the focus to text that is not a field, so a read-only field there can be copied
   from but does not light up.

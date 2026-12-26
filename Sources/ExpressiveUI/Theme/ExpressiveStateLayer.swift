@@ -162,7 +162,7 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
                     // name under a disabled button.
                     .allowsHitTesting(false)
             }
-            .overlay { ExpressiveTouchProbe(point: touch).accessibilityHidden(true) }
+            .overlay { ExpressiveOnScreen { ExpressiveTouchProbe(point: touch) }.accessibilityHidden(true) }
             .onHover { isHovered = $0 }
             .onChange(of: isPressed && isEnabled) { pressed in
                 pressed ? begin() : end()

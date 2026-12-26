@@ -221,7 +221,7 @@ private struct PullToRefreshModifier<Indicator: View>: ViewModifier {
         return content
             .overlay {
                 #if canImport(UIKit)
-                PullGesture(pull: pull)
+                ExpressiveOnScreen { PullGesture(pull: pull) }
                 #endif
             }
             .overlay(alignment: alignment) {
