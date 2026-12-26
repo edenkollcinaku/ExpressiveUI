@@ -248,11 +248,11 @@ private struct TabSymbol: View {
 /// An animation on the content would also carry along what the content changes by being selected: a
 /// filled symbol would fade in over the outlined one, and a new line of text would slide to its
 /// place. In Compose they are simply there. From iOS 17 the animation can be kept to the colour.
-/// Before it, the rest comes along.
-private struct TabContentColor: ViewModifier {
+/// Before it, the rest comes along. The items of a navigation bar have it too.
+struct TabContentColor: ViewModifier {
     let color: Color
     let isSelected: Bool
-    let animation: Animation
+    let animation: Animation?
 
     func body(content: Content) -> some View {
         if #available(iOS 17, macOS 14, *) {
@@ -272,7 +272,7 @@ private struct TabContentColor: ViewModifier {
         @Environment(\.self) private var environment
 
         let color: Color
-        let animation: Animation
+        let animation: Animation?
 
         func body(content: Content) -> some View {
             content.animation(animation) { $0.modifier(Paint(color: color.resolve(in: environment))) }

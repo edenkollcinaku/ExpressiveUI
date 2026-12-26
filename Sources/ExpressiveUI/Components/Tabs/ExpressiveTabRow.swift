@@ -216,7 +216,7 @@ public struct ExpressiveTabRow<Value: Hashable, Tabs: View>: View {
 /// VoiceOver reads the buttons in a tab bar as tabs, and says which of how many each one is.
 /// Compose's `selectableGroup()`. Before iOS 17 there is no such trait, and they are buttons that
 /// say whether they are selected.
-private struct TabBarTrait: ViewModifier {
+struct TabBarTrait: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 17, macOS 14, *) {
             content.accessibilityAddTraits(.isTabBar)

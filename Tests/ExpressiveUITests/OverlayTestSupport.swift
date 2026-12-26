@@ -53,13 +53,12 @@ func pressKey(_ key: String, in window: NSWindow) -> Bool {
     ).map(window.performKeyEquivalent) ?? false
 }
 
-/// Presses the button of that name in `content` as VoiceOver does, through its accessibility element.
-/// False when there is no such button or it cannot be pressed.
-///
-/// SwiftUI's elements only answer to the selectors of `NSAccessibilityProtocol`, and only exist once
-/// something says that an assistive technology is looking.
+/// A button as VoiceOver finds it in `content`. SwiftUI's elements only answer to the selectors of
+/// `NSAccessibilityProtocol`, and only exist once something says that an assistive technology is looking.
 @MainActor
-func pressWithVoiceOver<Content: View>(_ name: String, in content: Content) -> Bool {
+private func withVoiceOver<Content: View, Result>(
+    on name: String, in content: Content, _ body: (_ button: NSObject, _ isInTabBar: Bool) -> Result
+) -> Result? {
     NSApplication.shared.perform(
         NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true, with: "AXEnhancedUserInterface"
     )
@@ -71,18 +70,35 @@ func pressWithVoiceOver<Content: View>(_ name: String, in content: Content) -> B
         let selector = NSSelectorFromString(selector)
         return element.responds(to: selector) ? element.perform(selector)?.takeUnretainedValue() : nil
     }
-    func find(in element: NSObject) -> NSObject? {
-        if read("accessibilityRole", of: element) as? String == NSAccessibility.Role.button.rawValue,
-           read("accessibilityLabel", of: element) as? String == name { return element }
+    func find(in element: NSObject, _ isInTabBar: Bool) -> (NSObject, Bool)? {
+        let role = read("accessibilityRole", of: element) as? String
+        if role == NSAccessibility.Role.button.rawValue, read("accessibilityLabel", of: element) as? String == name {
+            return (element, isInTabBar)
+        }
         let children = read("accessibilityChildren", of: element) as? [NSObject] ?? []
-        return children.lazy.compactMap(find).first
+        let isInTabBar = isInTabBar || role == NSAccessibility.Role.tabGroup.rawValue
+        return children.lazy.compactMap { find(in: $0, isInTabBar) }.first
     }
-    guard let button = window.contentView.flatMap(find) else { return false }
-    let press = NSSelectorFromString("accessibilityPerformPress")
-    typealias Press = @convention(c) (NSObject, Selector) -> Bool
-    let isPressed = unsafeBitCast(button.method(for: press), to: Press.self)(button, press)
-    settle(0.05)
-    return isPressed
+    return window.contentView.flatMap { find(in: $0, false) }.map(body)
+}
+
+/// Presses the button of that name in `content` as VoiceOver does, through its accessibility element.
+/// False when there is no such button or it cannot be pressed.
+@MainActor
+func pressWithVoiceOver<Content: View>(_ name: String, in content: Content) -> Bool {
+    withVoiceOver(on: name, in: content) { button, _ in
+        let press = NSSelectorFromString("accessibilityPerformPress")
+        typealias Press = @convention(c) (NSObject, Selector) -> Bool
+        let isPressed = unsafeBitCast(button.method(for: press), to: Press.self)(button, press)
+        settle(0.05)
+        return isPressed
+    } ?? false
+}
+
+/// Whether VoiceOver takes the button of that name in `content` for a tab. Nil when there is none.
+@MainActor
+func readsAsTab<Content: View>(_ name: String, in content: Content) -> Bool? {
+    withVoiceOver(on: name, in: content) { $1 }
 }
 
 /// The labels and values a screen reader finds in `window`, in its order.

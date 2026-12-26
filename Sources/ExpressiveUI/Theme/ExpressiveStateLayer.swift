@@ -107,6 +107,22 @@ extension View {
         )
     }
 
+    /// The bounded state layer of a control that is pressed and pointed at over a larger area than this
+    /// view: a navigation bar's pill answers for its whole item. The control puts an
+    /// ``ExpressiveTouchProbe`` over that area and says where in it this view is, by way of `touch`.
+    /// Compose's `MappedInteractionSource`.
+    func expressiveStateLayer<S: Shape>(
+        _ color: Color, in shape: S, isPressed: Bool, isHovered: Bool, touch: ExpressiveTouchPoint, isEnabled: Bool
+    ) -> some View {
+        modifier(
+            ExpressiveStateLayerModifier(
+                color: color, shape: shape, radius: nil,
+                isPressed: isPressed, isDragged: false, isEnabled: isEnabled,
+                reportedHover: isHovered, reportedTouch: touch
+            )
+        )
+    }
+
     /// The inset ring on its own, drawn only when that is how focus is shown. Compose's `ripple()`
     /// with everything but its focus indication turned off.
     func expressiveFocusRing<S: Shape>(in shape: S) -> some View {
@@ -146,8 +162,11 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
     let isPressed: Bool
     let isDragged: Bool
     let isEnabled: Bool
-    /// Set by a control that is hovered over a larger area than this view, and draws its own ring.
+    /// Set by a control that is hovered over a larger area than this view. An unbounded layer's control
+    /// draws its own ring as well.
     var reportedHover: Bool?
+    /// Set by a control that is pressed over a larger area than this view.
+    var reportedTouch: ExpressiveTouchPoint?
 
     @State private var isHovered = false
     @State private var touch = ExpressiveTouchPoint()
@@ -162,7 +181,11 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
                     // name under a disabled button.
                     .allowsHitTesting(false)
             }
-            .overlay { ExpressiveOnScreen { ExpressiveTouchProbe(point: touch) }.accessibilityHidden(true) }
+            .overlay {
+                if reportedTouch == nil {
+                    ExpressiveOnScreen { ExpressiveTouchProbe(point: touch) }.accessibilityHidden(true)
+                }
+            }
             .onHover { isHovered = $0 }
             .onChange(of: isPressed && isEnabled) { pressed in
                 pressed ? begin() : end()
@@ -195,7 +218,7 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
                 .clipShape(shape)
             }
 
-            if focusIndication == .insetRing && reportedHover == nil {
+            if focusIndication == .insetRing && (reportedHover == nil || radius == nil) {
                 ExpressiveFocusRing(shape: shape, isVisible: isFocused && isEnabled)
                     .animation(isFocused ? motion.fastSpatial : motion.fastEffects, value: isFocused)
             }
@@ -225,7 +248,7 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
             ripples[index].released = Date()
         }
         ripples.append(
-            ExpressiveRipple(origin: radius == nil ? touch.takePoint() : nil, pressed: Date(), color: color)
+            ExpressiveRipple(origin: radius == nil ? (reportedTouch ?? touch).takePoint() : nil, pressed: Date(), color: color)
         )
     }
 
@@ -373,6 +396,8 @@ struct ExpressiveFocusRing<S: Shape>: View {
 /// The last point the probe saw. A class, so that recording one does not redraw anything.
 final class ExpressiveTouchPoint {
     private var point: CGPoint?
+    /// Where the thing the point is for begins, in what the probe covers.
+    var origin = CGPoint.zero
 
     func record(_ point: CGPoint?) { self.point = point }
 
@@ -380,7 +405,7 @@ final class ExpressiveTouchPoint {
     /// from the centre rather than from wherever the last finger was.
     func takePoint() -> CGPoint? {
         defer { point = nil }
-        return point
+        return point.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) }
     }
 }
 
