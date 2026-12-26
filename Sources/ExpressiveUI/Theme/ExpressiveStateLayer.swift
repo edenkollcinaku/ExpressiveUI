@@ -128,7 +128,6 @@ private struct ExpressiveFocusRingModifier<S: Shape>: ViewModifier {
                 ExpressiveFocusRing(shape: shape, isVisible: isFocused && isEnabled)
                     .animation(isFocused ? motion.fastSpatial : motion.fastEffects, value: isFocused)
                     .allowsHitTesting(false)
-                    .accessibilityHidden(true)
             }
         }
     }
@@ -159,8 +158,9 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
             .overlay {
                 layer
                     .frame(width: radius.map { $0 * 2 }, height: radius.map { $0 * 2 })
+                    // Nothing here is read out, and hiding it as well would leave an element with no
+                    // name under a disabled button.
                     .allowsHitTesting(false)
-                    .accessibilityHidden(true)
             }
             .overlay { ExpressiveTouchProbe(point: touch).accessibilityHidden(true) }
             .onHover { isHovered = $0 }
