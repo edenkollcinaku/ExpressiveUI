@@ -41,6 +41,10 @@ stands on (androidx.compose.foundation, androidx.compose.animation, android.widg
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselParallax.swift
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselState.swift
 
+Derived from androidx.compose.material3 (Menu, internal.MenuPosition):
+
+    Sources/ExpressiveUI/Components/Menu/ExpressiveMenuAnchorPosition.swift
+
 Derived from androidx.graphics.shapes:
 
     Sources/ExpressiveUI/Shapes/ExpressiveCornerRounding.swift

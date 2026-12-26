@@ -79,6 +79,7 @@ ContentView()
 | Segmented buttons | `ExpressiveSegmentedButtons` | [Docs/SegmentedButtons.md](Docs/SegmentedButtons.md) |
 | Split button | `ExpressiveSplitButton` | [Docs/SplitButton.md](Docs/SplitButton.md) |
 | Menu | `ExpressiveMenu` | [Docs/Menu.md](Docs/Menu.md) |
+| Dropdown menu | `ExpressiveDropdownMenu` | [Docs/DropdownMenu.md](Docs/DropdownMenu.md) |
 | Navigation bar | `ExpressiveNavigationBar` | [Docs/NavigationBar.md](Docs/NavigationBar.md) |
 | Search | `ExpressiveSearchBar` | [Docs/Search.md](Docs/Search.md) |
 | Toolbar | `ExpressiveDockedToolbar`, `ExpressiveFloatingToolbar` | [Docs/Toolbar.md](Docs/Toolbar.md) |
