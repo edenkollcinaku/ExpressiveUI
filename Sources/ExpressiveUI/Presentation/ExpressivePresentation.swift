@@ -158,6 +158,8 @@ final class ExpressivePresentationController {
     private var window: ExpressiveLayerWindow?
     private var removal: DispatchWorkItem?
     private var wantsPresentation = false
+    /// How many more times to look where the anchor is.
+    private var readsLeft = 0
     private var latest: (() -> AnyView)?
     private var style = ExpressivePresentationStyle.modal
     private var change = ExpressiveAnimatedChange()
@@ -210,6 +212,24 @@ final class ExpressivePresentationController {
             self.removal = removal
             DispatchQueue.main.asyncAfter(deadline: .now() + exitDuration, execute: removal)
         }
+    }
+
+    /// Reads where the anchor is until it has been still for half a second. The view is moved after the
+    /// update that says it will be, and when the phone is turned or the page animates it is moved a
+    /// frame at a time, with nothing to say that it has arrived.
+    func follow(_ anchor: ExpressiveAnchorView) {
+        let isFollowing = readsLeft > 0
+        readsLeft = 30
+        if !isFollowing { DispatchQueue.main.async { [weak self, weak anchor] in self?.read(anchor) } }
+    }
+
+    private func read(_ anchor: ExpressiveAnchorView?) {
+        guard let anchor, anchor.window != nil, wantsPresentation else { return readsLeft = 0 }
+        let frame = anchor.frameInWindow
+        readsLeft = state.anchor == frame ? readsLeft - 1 : 30
+        anchorMoved(to: frame)
+        guard readsLeft > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1 / 60) { [weak self, weak anchor] in self?.read(anchor) }
     }
 
     func anchorMoved(to frame: CGRect) {
@@ -308,12 +328,7 @@ private struct ExpressivePresenter<Layer: View>: UIViewRepresentable {
             onDismissRequest: onDismissRequest, onOutsidePress: onOutsidePress,
             layer: layer, anchor: view
         )
-        // The view itself is moved after this, so its own frame is not the new one yet.
-        guard isPresented else { return }
-        DispatchQueue.main.async { [weak view, weak controller = context.coordinator] in
-            guard let view, view.window != nil else { return }
-            controller?.anchorMoved(to: view.frameInWindow)
-        }
+        if isPresented { context.coordinator.follow(view) }
     }
 
     static func dismantleUIView(_ view: ExpressiveAnchorView, coordinator: ExpressivePresentationController) {
@@ -503,12 +518,7 @@ private struct ExpressivePresenter<Layer: View>: NSViewRepresentable {
             onDismissRequest: onDismissRequest, onOutsidePress: onOutsidePress,
             layer: layer, anchor: view
         )
-        // The view itself is moved after this, so its own frame is not the new one yet.
-        guard isPresented else { return }
-        DispatchQueue.main.async { [weak view, weak controller = context.coordinator] in
-            guard let view, view.window != nil else { return }
-            controller?.anchorMoved(to: view.frameInWindow)
-        }
+        if isPresented { context.coordinator.follow(view) }
     }
 
     static func dismantleNSView(_ view: ExpressiveAnchorView, coordinator: ExpressivePresentationController) {

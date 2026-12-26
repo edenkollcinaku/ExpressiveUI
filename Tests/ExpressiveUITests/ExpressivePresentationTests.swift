@@ -194,6 +194,19 @@ final class ExpressivePresentationTests: XCTestCase {
         XCTAssertEqual(model.popupFrame.minX, 90, accuracy: 0.5)
     }
 
+    /// A phone that is turned moves everything on the page a frame at a time.
+    func testThePopupFollowsAnAnchorThatIsAnimated() {
+        let model = Model()
+        let window = window(model)
+        defer { window.close() }
+        model.isPresented = true
+        wait(0.2)
+        withAnimation(.linear(duration: 0.4)) { model.leading = 90 }
+        wait(1)
+        XCTAssertEqual(model.geometry?.anchor.minX ?? 0, 90, accuracy: 0.5)
+        XCTAssertEqual(model.popupFrame.minX, 90, accuracy: 0.5)
+    }
+
     /// The direction comes back into the layer each time it is updated, after the popup was placed.
     func testRightToLeftItIsStillOnItsAnchorAfterAnUpdate() throws {
         let model = Model()
