@@ -25,13 +25,13 @@ import SwiftUI
 @MainActor
 public final class ExpressiveSnackbarHostState: ObservableObject {
     /// The snackbar on screen, or nil. A custom host reads this; ``ExpressiveSnackbarHost`` already
-    /// does.
+    /// does, and counts down its duration. A host of your own that does not go through it has to call
+    /// ``ExpressiveSnackbarData/dismiss()`` when the time is up.
     @Published public private(set) var current: ExpressiveSnackbarData?
 
-    /// Resumes the `showSnackbar` that is waiting on ``current``.
-    private var pending: CheckedContinuation<ExpressiveSnackbarResult, Never>?
-    /// Takes ``current`` away once its duration is up.
-    private var timeout: Task<Void, Never>?
+    /// Resumes the `showSnackbar` that is waiting on ``current``, which has the same id. A call that is
+    /// cancelled, or a host that is a moment behind, can only ever end its own snackbar.
+    private var pending: (id: UUID, continuation: CheckedContinuation<ExpressiveSnackbarResult, Never>)?
 
     /// Whether some call owns the turn — not whether a snackbar is on screen, which is the same
     /// thing except for the instant between one being taken away and the next arriving.
@@ -65,44 +65,39 @@ public final class ExpressiveSnackbarHostState: ObservableObject {
         withDismissAction: Bool = false,
         duration: ExpressiveSnackbarDuration? = nil
     ) async -> ExpressiveSnackbarResult {
+        await showSnackbar(
+            Message(
+                message: message, actionLabel: actionLabel, withDismissAction: withDismissAction,
+                duration: duration ?? (actionLabel == nil ? .short : .indefinite)
+            )
+        )
+    }
+
+    /// Shows a snackbar that carries more than a message, and waits for it to go. See
+    /// ``ExpressiveSnackbarVisuals``.
+    @discardableResult
+    public func showSnackbar(_ visuals: any ExpressiveSnackbarVisuals) async -> ExpressiveSnackbarResult {
         guard await takeTurn() else { return .dismissed }
         defer { releaseTurn() }
 
-        let duration = duration ?? (actionLabel == nil ? .short : .indefinite)
-
+        let id = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                // Cancelled between being granted the turn and getting here, the snackbar is never
-                // shown at all: the handler below has nothing to take away yet, so the check has to
-                // happen on this side.
+                // Cancelled before it got here, the snackbar is never shown at all: the handler below
+                // had nothing to take away yet, so the check has to happen on this side.
                 guard !Task.isCancelled else {
                     continuation.resume(returning: .dismissed)
                     return
                 }
-                pending = continuation
-                let data = ExpressiveSnackbarData(
-                    message: message,
-                    actionLabel: actionLabel,
-                    withDismissAction: withDismissAction,
-                    duration: duration
-                ) { [weak self] result in
-                    self?.finish(result)
-                }
-                withAnimation(ExpressiveMotion.defaultSpatial) {
-                    current = data
-                }
-                if let seconds = duration.seconds {
-                    timeout = Task { @MainActor [weak self] in
-                        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                        guard !Task.isCancelled else { return }
-                        self?.finish(.dismissed)
-                    }
+                pending = (id, continuation)
+                current = ExpressiveSnackbarData(id: id, visuals: visuals) { [weak self] result in
+                    self?.finish(id, result)
                 }
             }
         } onCancel: {
             // The handler runs wherever the cancelling task is, so the work hops back here.
             Task { @MainActor [weak self] in
-                self?.finish(.dismissed)
+                self?.finish(id, .dismissed)
             }
         }
     }
@@ -110,18 +105,21 @@ public final class ExpressiveSnackbarHostState: ObservableObject {
     /// Takes the snackbar away, if there is one, as though it had timed out. The `showSnackbar` that
     /// is waiting on it returns ``ExpressiveSnackbarResult/dismissed``.
     public func dismissCurrent() {
-        finish(.dismissed)
+        if let pending { finish(pending.id, .dismissed) }
     }
 
-    private func finish(_ result: ExpressiveSnackbarResult) {
-        guard let continuation = pending else { return }
-        pending = nil
-        timeout?.cancel()
-        timeout = nil
-        withAnimation(ExpressiveMotion.defaultSpatial) {
-            current = nil
-        }
-        continuation.resume(returning: result)
+    private func finish(_ id: UUID, _ result: ExpressiveSnackbarResult) {
+        guard let pending, pending.id == id else { return }
+        self.pending = nil
+        current = nil
+        pending.continuation.resume(returning: result)
+    }
+
+    private struct Message: ExpressiveSnackbarVisuals {
+        let message: LocalizedStringKey
+        let actionLabel: LocalizedStringKey?
+        let withDismissAction: Bool
+        let duration: ExpressiveSnackbarDuration
     }
 
     // MARK: - The queue
@@ -165,52 +163,122 @@ public final class ExpressiveSnackbarHostState: ObservableObject {
     }
 }
 
-/// Draws whatever ``ExpressiveSnackbarHostState`` is currently showing, and animates it in and out.
+/// Draws whatever ``ExpressiveSnackbarHostState`` is currently showing, animates it in and out, and
+/// sends it away when its time is up.
 ///
 /// ```swift
 /// content
 ///     .overlay(alignment: .bottom) {
 ///         ExpressiveSnackbarHost(snackbars)
-///             .padding(16)
+///             .padding(12)
 ///     }
 /// ```
 ///
 /// ``SwiftUI/View/expressiveSnackbarHost(_:alignment:)`` is that overlay, if the placement suits.
 /// Pass a `snackbar` closure to draw your own — the closure gets the
 /// ``ExpressiveSnackbarData``, which is what ends the snackbar when it is tapped.
+///
+/// The countdown is the host's, so a snackbar asked for while the screen that shows them is out of
+/// sight waits for it, and is then up for as long as it should be.
 public struct ExpressiveSnackbarHost<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+    @Environment(\.expressiveMotion) private var motion
+    @Environment(\.expressiveSnackbarTimeoutScale) private var timeoutScale
     @ObservedObject private var state: ExpressiveSnackbarHostState
+
+    private let paneTitle: LocalizedStringKey
+    private let dismissLabel: LocalizedStringKey
     private let snackbar: (ExpressiveSnackbarData) -> Content
 
+    /// - Parameters:
+    ///   - state: Where the snackbars come from.
+    ///   - paneTitle: What VoiceOver says as it enters the snackbar.
+    ///   - dismissLabel: What VoiceOver calls the action that sends the snackbar away. An
+    ///     ``ExpressiveSnackbar``'s message has it, whether there is a close button or not.
+    ///   - snackbar: Draws one.
     public init(
         _ state: ExpressiveSnackbarHostState,
+        paneTitle: LocalizedStringKey = "Alert",
+        dismissLabel: LocalizedStringKey = "Dismiss",
         @ViewBuilder snackbar: @escaping (ExpressiveSnackbarData) -> Content
     ) {
         self.state = state
+        self.paneTitle = paneTitle
+        self.dismissLabel = dismissLabel
         self.snackbar = snackbar
     }
 
     public var body: some View {
+        // The host itself takes no space and catches no taps while it is empty, so it can be overlaid
+        // on a scrolling page without stealing from it.
         ZStack {
             if let data = state.current {
                 snackbar(data)
-                    .id(data.id)
-                    // Compose fades a snackbar in over 150ms while scaling it from 0.8, and fades
-                    // it out over 75ms. Split across this library's two springs, the scale is
-                    // spatial and the opacity is effects — so the thing arrives with the overshoot
-                    // every other Expressive component has, and its colour settles well before its
-                    // size does.
-                    .transition(
-                        .scale(scale: 0.8)
-                            .animation(ExpressiveMotion.defaultSpatial)
-                            .combined(with: .opacity.animation(ExpressiveMotion.defaultEffects))
+                    .environment(
+                        \.expressiveSnackbarExit, ExpressiveSnackbarExit(label: dismissLabel) { data.dismiss() }
                     )
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Text(paneTitle))
+                    .accessibilityAction(.escape) { data.dismiss() }
+                    .modifier(ExpressiveSnackbarAnnouncement(message: data.message, actionLabel: data.actionLabel))
+                    .id(data.id)
+                    .transition(transition)
             }
         }
-        // The host itself takes no space and catches no taps while it is empty, so it can be
-        // overlaid on a scrolling page without stealing from it. The animation comes from the host
-        // state, which changes `current` inside `withAnimation`, and the transition above spends it
-        // on the two properties separately.
+        .animation(motion.fastSpatial, value: state.current?.id)
+        .task(id: state.current?.id) { await countDown() }
+    }
+
+    /// `FadeInFadeOutWithScale`: from 0.8 and back to it, with one snackbar leaving as the next
+    /// arrives. The size has a spring that overshoots and the opacity one that does not.
+    private var transition: AnyTransition {
+        let fade = AnyTransition.opacity.animation(motion.fastEffects)
+        return reduceMotion ? fade : .scale(scale: 0.8).animation(motion.fastSpatial).combined(with: fade)
+    }
+
+    /// Cancelled when the snackbar goes or the host does. A host that comes back starts over.
+    private func countDown() async {
+        let scale = isVoiceOverOn || isSwitchControlOn ? timeoutScale : 1
+        guard let data = state.current, let seconds = data.duration.seconds(scaledBy: scale) else { return }
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        guard !Task.isCancelled else { return }
+        data.dismiss()
+    }
+}
+
+/// The `dismiss` that Compose's host gives the snackbar's semantics. The host is only a container here,
+/// which VoiceOver does not stop on, so the message has the action and this is how it gets there.
+struct ExpressiveSnackbarExit {
+    let label: LocalizedStringKey
+    let action: () -> Void
+}
+
+private struct ExpressiveSnackbarExitKey: EnvironmentKey {
+    static let defaultValue: ExpressiveSnackbarExit? = nil
+}
+
+extension EnvironmentValues {
+    /// Nil for a snackbar that is not in a host.
+    var expressiveSnackbarExit: ExpressiveSnackbarExit? {
+        get { self[ExpressiveSnackbarExitKey.self] }
+        set { self[ExpressiveSnackbarExitKey.self] = newValue }
+    }
+}
+
+/// `LiveRegionMode.Polite`: a snackbar says itself once, on the way in.
+private struct ExpressiveSnackbarAnnouncement: ViewModifier {
+    @Environment(\.self) private var environment
+    let message: LocalizedStringKey
+    let actionLabel: LocalizedStringKey?
+
+    func body(content: Content) -> some View {
+        content.onAppear {
+            ExpressiveAnnouncement.post(
+                [Text(message)] + (actionLabel.map { [Text($0)] } ?? []), in: environment, interrupts: false
+            )
+        }
     }
 }
 
@@ -221,8 +289,30 @@ public extension ExpressiveSnackbarHost where Content == ExpressiveSnackbar {
     }
 }
 
+private struct ExpressiveSnackbarTimeoutScaleKey: EnvironmentKey {
+    static let defaultValue = 3.0
+}
+
+public extension EnvironmentValues {
+    /// How many times as long a snackbar stays up while VoiceOver or Switch Control is on.
+    var expressiveSnackbarTimeoutScale: Double {
+        get { self[ExpressiveSnackbarTimeoutScaleKey.self] }
+        set { self[ExpressiveSnackbarTimeoutScaleKey.self] = newValue }
+    }
+}
+
 public extension View {
-    /// Places an ``ExpressiveSnackbarHost`` over this view, at the bottom, with Material's 16pt of
+    /// Changes how many times as long a snackbar stays up while VoiceOver or Switch Control is on,
+    /// since hearing a message and reaching its button take longer than seeing them. 3 unless told
+    /// otherwise; 1 for the same time as everybody, and `.infinity` to leave it until it is answered.
+    ///
+    /// On Android the reader sets this once for the whole phone, under "Time to take action". iOS has
+    /// no such setting.
+    func expressiveSnackbarTimeoutScale(_ scale: Double) -> some View {
+        environment(\.expressiveSnackbarTimeoutScale, scale)
+    }
+
+    /// Places an ``ExpressiveSnackbarHost`` over this view, at the bottom, with Material's 12pt of
     /// margin.
     ///
     /// ```swift
@@ -243,7 +333,7 @@ public extension View {
     ) -> some View {
         overlay(alignment: alignment) {
             ExpressiveSnackbarHost(state)
-                .padding(16)
+                .padding(12)
         }
     }
 }

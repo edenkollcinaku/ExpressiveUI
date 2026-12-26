@@ -23,6 +23,13 @@ public enum ExpressiveSnackbarDuration: Sendable, Hashable, CaseIterable {
         case .indefinite: return nil
         }
     }
+
+    /// `SnackbarDuration.toMillis`, which asks the accessibility service for longer. Nil for one that
+    /// has no end, which is also what an endless scale makes of the other two.
+    func seconds(scaledBy scale: Double) -> Double? {
+        guard let seconds, scale.isFinite else { return nil }
+        return min(max(seconds * scale, 0), 86_400)
+    }
 }
 
 /// What became of a snackbar.
@@ -33,6 +40,44 @@ public enum ExpressiveSnackbarResult: Sendable, Hashable {
     case dismissed
 }
 
+/// What a snackbar has to say. Compose's `SnackbarVisuals`.
+///
+/// Implement it to send something of your own through the queue, and draw it with a host's `snackbar`
+/// closure:
+///
+/// ```swift
+/// struct UploadFailed: ExpressiveSnackbarVisuals {
+///     let message: LocalizedStringKey = "The upload failed"
+///     let actionLabel: LocalizedStringKey? = "Retry"
+///     let fileName: String
+/// }
+///
+/// ExpressiveSnackbarHost(snackbars) { data in
+///     if let failure = data.visuals as? UploadFailed {
+///         UploadFailedSnackbar(failure, retry: data.performAction)
+///     } else {
+///         ExpressiveSnackbar(data)
+///     }
+/// }
+/// ```
+public protocol ExpressiveSnackbarVisuals {
+    /// One line of text, two at the outside.
+    var message: LocalizedStringKey { get }
+    /// The one thing to do about it, or nil.
+    var actionLabel: LocalizedStringKey? { get }
+    /// Whether to draw the close button.
+    var withDismissAction: Bool { get }
+    var duration: ExpressiveSnackbarDuration { get }
+}
+
+public extension ExpressiveSnackbarVisuals {
+    var actionLabel: LocalizedStringKey? { nil }
+    var withDismissAction: Bool { false }
+    /// Compose's default: ``ExpressiveSnackbarDuration/short`` with no action and
+    /// ``ExpressiveSnackbarDuration/indefinite`` with one.
+    var duration: ExpressiveSnackbarDuration { actionLabel == nil ? .short : .indefinite }
+}
+
 /// One snackbar, as the host is showing it.
 ///
 /// A call site that draws its own snackbar reads the message off this and calls
@@ -40,26 +85,21 @@ public enum ExpressiveSnackbarResult: Sendable, Hashable {
 /// is waiting on the result.
 @MainActor
 public struct ExpressiveSnackbarData: Identifiable {
-    public let id = UUID()
-    public let message: LocalizedStringKey
-    public let actionLabel: LocalizedStringKey?
+    public let id: UUID
+    /// What `showSnackbar` was given, for a host that draws more than the message.
+    public let visuals: any ExpressiveSnackbarVisuals
+
+    public var message: LocalizedStringKey { visuals.message }
+    public var actionLabel: LocalizedStringKey? { visuals.actionLabel }
     /// Whether to draw the close button.
-    public let withDismissAction: Bool
-    public let duration: ExpressiveSnackbarDuration
+    public var withDismissAction: Bool { visuals.withDismissAction }
+    public var duration: ExpressiveSnackbarDuration { visuals.duration }
 
     private let finish: (ExpressiveSnackbarResult) -> Void
 
-    init(
-        message: LocalizedStringKey,
-        actionLabel: LocalizedStringKey?,
-        withDismissAction: Bool,
-        duration: ExpressiveSnackbarDuration,
-        finish: @escaping (ExpressiveSnackbarResult) -> Void
-    ) {
-        self.message = message
-        self.actionLabel = actionLabel
-        self.withDismissAction = withDismissAction
-        self.duration = duration
+    init(id: UUID, visuals: any ExpressiveSnackbarVisuals, finish: @escaping (ExpressiveSnackbarResult) -> Void) {
+        self.id = id
+        self.visuals = visuals
         self.finish = finish
     }
 
@@ -68,6 +108,25 @@ public struct ExpressiveSnackbarData: Identifiable {
 
     /// Ends the snackbar with ``ExpressiveSnackbarResult/dismissed``.
     public func dismiss() { finish(.dismissed) }
+}
+
+/// The colours of a snackbar. Whatever is left nil comes from the theme.
+public struct ExpressiveSnackbarColors: Equatable, Sendable {
+    /// `inverseSurface`.
+    public var container: Color?
+    /// `inverseOnSurface`.
+    public var content: Color?
+    /// `inversePrimary`.
+    public var action: Color?
+    /// `inverseOnSurface`.
+    public var dismissAction: Color?
+
+    public init(container: Color? = nil, content: Color? = nil, action: Color? = nil, dismissAction: Color? = nil) {
+        self.container = container
+        self.content = content
+        self.action = action
+        self.dismissAction = dismissAction
+    }
 }
 
 /// Material 3's snackbar: a brief message about something that just happened, at the bottom of the
@@ -97,33 +156,17 @@ public struct ExpressiveSnackbarData: Identifiable {
 /// Material asks for one line of text, two at the outside, and one action — a snackbar is not a
 /// dialog, and nothing in it is the only way to do anything.
 public struct ExpressiveSnackbar: View {
-    @Environment(\.expressiveColors) private var colors
+    @Environment(\.expressiveColors) private var themeColors
+    @Environment(\.expressiveCorners) private var corners
 
-    /// `SnackbarTokens.SingleLineContainerHeight`, and `TwoLinesContainerHeight` once the text
-    /// wraps or the action moves to its own line.
-    private let singleLineHeight: CGFloat = 48
-    private let twoLineHeight: CGFloat = 68
-
-    /// `SnackbarTokens.ContainerShape` is corner extra small.
-    private let cornerRadius: CGFloat = 4
-
-    /// Compose's `HorizontalSpacing`, `HorizontalSpacingButtonSide`, `TextEndExtraSpacing` and
-    /// `SnackbarVerticalPadding`.
-    private let horizontalPadding: CGFloat = 16
-    private let buttonSidePadding: CGFloat = 8
-    private let textEndSpacing: CGFloat = 8
-    private let verticalPadding: CGFloat = 6
-
-    /// Material caps the container rather than letting it run the width of a tablet, where a line
-    /// of text that long is no longer glanceable: Compose's `ContainerMaxWidth`.
-    private let maxWidth: CGFloat = 600
-
-    private let message: LocalizedStringKey
-    private let actionLabel: LocalizedStringKey?
-    private let withDismissAction: Bool
-    private let actionOnNewLine: Bool
-    private let action: () -> Void
-    private let onDismiss: () -> Void
+    private let content: AnyView
+    private let action: AnyView?
+    private let dismissAction: AnyView?
+    private let isStacked: Bool
+    private let colors: ExpressiveSnackbarColors
+    private let shape: ExpressiveCornerShape?
+    /// Of the close button drawn here. A close button of the caller's has its own.
+    private let close: (label: LocalizedStringKey, action: () -> Void)?
 
     /// Draws the snackbar a host is showing. Tapping its action or its close button ends it, which
     /// is what resumes the `showSnackbar` waiting on the result.
@@ -131,14 +174,26 @@ public struct ExpressiveSnackbar: View {
     /// - Parameters:
     ///   - data: The snackbar the host is showing.
     ///   - actionOnNewLine: Puts the action under the message instead of beside it, which is what a
-    ///     long action label needs — Compose's parameter of the same name. The container then
-    ///     measures its two-line height.
-    public init(_ data: ExpressiveSnackbarData, actionOnNewLine: Bool = false) {
+    ///     long action label needs — Compose's parameter of the same name. A snackbar with no action
+    ///     is one row either way.
+    ///   - colors: Whatever is nil comes from the theme.
+    ///   - shape: Nil for the theme's extra small corner.
+    ///   - dismissLabel: What the close button's tooltip says, and VoiceOver.
+    public init(
+        _ data: ExpressiveSnackbarData,
+        actionOnNewLine: Bool = false,
+        colors: ExpressiveSnackbarColors = ExpressiveSnackbarColors(),
+        shape: ExpressiveCornerShape? = nil,
+        dismissLabel: LocalizedStringKey = "Dismiss"
+    ) {
         self.init(
             message: data.message,
             actionLabel: data.actionLabel,
             withDismissAction: data.withDismissAction,
             actionOnNewLine: actionOnNewLine,
+            colors: colors,
+            shape: shape,
+            dismissLabel: dismissLabel,
             action: { data.performAction() },
             onDismiss: { data.dismiss() }
         )
@@ -146,16 +201,18 @@ public struct ExpressiveSnackbar: View {
 
     /// Draws a snackbar from its parts, with no host behind it.
     ///
-    /// This is Compose's second `Snackbar` overload — the one that takes the content rather than a
-    /// `SnackbarData`. It is for the cases where the queue would be in the way: a snackbar that is
-    /// simply part of a layout, a preview, or a still. A snackbar that *appears* in response to
-    /// something wants the host, which is what times it out and keeps two of them apart.
+    /// It is for the cases where the queue would be in the way: a snackbar that is simply part of a
+    /// layout, a preview, or a still. A snackbar that *appears* in response to something wants the
+    /// host, which is what times it out and keeps two of them apart.
     ///
     /// - Parameters:
     ///   - message: One line of text, two at the outside.
     ///   - actionLabel: The one thing to do about it, drawn as a text button.
     ///   - withDismissAction: Draws a close button, which calls `onDismiss`.
     ///   - actionOnNewLine: Puts the action under the message instead of beside it.
+    ///   - colors: Whatever is nil comes from the theme.
+    ///   - shape: Nil for the theme's extra small corner.
+    ///   - dismissLabel: What the close button's tooltip says, and VoiceOver.
     ///   - action: Run when the action label is tapped.
     ///   - onDismiss: Run when the close button is tapped.
     public init(
@@ -163,128 +220,237 @@ public struct ExpressiveSnackbar: View {
         actionLabel: LocalizedStringKey? = nil,
         withDismissAction: Bool = false,
         actionOnNewLine: Bool = false,
+        colors: ExpressiveSnackbarColors = ExpressiveSnackbarColors(),
+        shape: ExpressiveCornerShape? = nil,
+        dismissLabel: LocalizedStringKey = "Dismiss",
         action: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void = {}
     ) {
-        self.message = message
-        self.actionLabel = actionLabel
-        self.withDismissAction = withDismissAction
-        self.actionOnNewLine = actionOnNewLine
-        self.action = action
-        self.onDismiss = onDismiss
+        content = AnyView(Text(message).expressiveTextStyle(\.bodyMedium))
+        self.action = actionLabel.map { label in AnyView(Button(action: action) { Text(label) }) }
+        dismissAction = nil
+        isStacked = actionOnNewLine
+        self.colors = colors
+        self.shape = shape
+        close = withDismissAction ? (dismissLabel, onDismiss) : nil
+    }
+
+    /// Draws a snackbar around content of your own. Compose's `Snackbar` overload with slots.
+    ///
+    /// ```swift
+    /// ExpressiveSnackbar {
+    ///     Text(verbatim: "\(file.name) was uploaded")
+    /// } action: {
+    ///     Button("Show") { show(file) }
+    /// }
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - actionOnNewLine: Puts the action under the content instead of beside it.
+    ///   - colors: Whatever is nil comes from the theme.
+    ///   - shape: Nil for the theme's extra small corner.
+    ///   - content: One line of text, two at the outside.
+    ///   - action: One button, drawn as a text button in `inversePrimary` unless it has a style of
+    ///     its own.
+    ///   - dismissAction: A way out, at the trailing end.
+    public init<Content: View, Action: View, DismissAction: View>(
+        actionOnNewLine: Bool = false,
+        colors: ExpressiveSnackbarColors = ExpressiveSnackbarColors(),
+        shape: ExpressiveCornerShape? = nil,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder action: () -> Action = { EmptyView() },
+        @ViewBuilder dismissAction: () -> DismissAction = { EmptyView() }
+    ) {
+        self.content = AnyView(
+            VStack(alignment: .leading, spacing: 0, content: content).expressiveSlotTextStyle(\.bodyMedium)
+        )
+        self.action = Action.self == EmptyView.self ? nil : AnyView(action())
+        self.dismissAction = DismissAction.self == EmptyView.self ? nil : AnyView(dismissAction())
+        isStacked = actionOnNewLine
+        self.colors = colors
+        self.shape = shape
+        close = nil
     }
 
     public var body: some View {
-        content
-            .frame(minHeight: actionOnNewLine ? twoLineHeight : singleLineHeight)
-            .frame(maxWidth: maxWidth)
-            .background {
-                // `SnackbarTokens.ContainerElevation` is level 3. Unlike the navigation bar, this
-                // one floats over content that keeps scrolling underneath it, so the shadow has
-                // something to fall on and is worth casting.
-                //
-                // The shadow goes on the container shape rather than on the snackbar as a whole:
-                // `shadow` applies to everything a view draws, so casting it from the outside
-                // gives every glyph on the container a drop shadow of its own.
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(colors.inverseSurface)
-                    .expressiveElevation(.level3)
+        ExpressiveSnackbarLayout(isStacked: isStacked) {
+            content
+                .expressiveContentColor(colors.content ?? themeColors.inverseOnSurface)
+                .multilineTextAlignment(.leading)
+                // Read first. The buttons are taller, and would come before it by where they begin.
+                .accessibilitySortPriority(1)
+                .modifier(ExpressiveSnackbarExitAction())
+                .layoutValue(key: ExpressiveSnackbarPartKey.self, value: .content)
+            if let action {
+                action
+                    .expressiveContentColor(colors.action ?? themeColors.inversePrimary)
+                    .buttonStyle(ExpressiveSlotButtonStyle())
+                    .layoutValue(key: ExpressiveSnackbarPartKey.self, value: .action)
             }
-            // The whole thing is one element to a screen reader: the message, and then the action
-            // as a button of its own.
-            .accessibilityElement(children: .contain)
+            if let close {
+                ExpressiveCloseButton(label: close.label, color: dismissColor, action: close.action)
+                    .expressiveTooltip(close.label)
+                    .layoutValue(key: ExpressiveSnackbarPartKey.self, value: .dismissAction)
+            } else if let dismissAction {
+                dismissAction
+                    .expressiveContentColor(dismissColor)
+                    .layoutValue(key: ExpressiveSnackbarPartKey.self, value: .dismissAction)
+            }
+        }
+        .background {
+            // `SnackbarTokens.ContainerElevation` is level 3. The shadow goes on the container's shape
+            // rather than on the snackbar as a whole: `shadow` applies to everything a view draws, so
+            // casting it from the outside gives every glyph a shadow of its own.
+            (shape ?? ExpressiveCornerShape(corners.extraSmall))
+                .fill(colors.container ?? themeColors.inverseSurface)
+                .expressiveElevation(.level3)
+        }
+        // The message is one element to a screen reader, and the action a button of its own.
+        .accessibilityElement(children: .contain)
     }
 
-    @ViewBuilder
-    private var content: some View {
-        if actionOnNewLine {
-            VStack(alignment: .leading, spacing: 0) {
-                text
-                    .padding(.horizontal, horizontalPadding)
-                    // Compose measures the stacked layout from the text's first baseline rather
-                    // than from its box — `HeightToFirstLine`, 30pt — which at bodyMedium leaves
-                    // this much above the line.
-                    .padding(.top, 16)
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    actionButton
-                    dismissButton
-                }
-                .padding(.trailing, buttonSidePadding)
-                .padding(.bottom, verticalPadding)
-            }
+    private var dismissColor: Color { colors.dismissAction ?? themeColors.inverseOnSurface }
+}
+
+private struct ExpressiveSnackbarExitAction: ViewModifier {
+    @Environment(\.expressiveSnackbarExit) private var exit
+
+    func body(content: Content) -> some View {
+        if let exit {
+            content.accessibilityAction(named: Text(exit.label), exit.action)
         } else {
-            HStack(spacing: 0) {
-                text
-                    .padding(.leading, horizontalPadding)
-                    .padding(.trailing, hasTrailing ? textEndSpacing : horizontalPadding)
-                    .padding(.vertical, verticalPadding + 8)
-                // The text starts at the leading edge whether or not anything follows it, so a
-                // message on its own does not end up centred in a container that is wider than it.
-                Spacer(minLength: 0)
-                if hasTrailing {
-                    actionButton
-                    dismissButton
-                        .padding(.trailing, buttonSidePadding)
-                }
-            }
-            // Without a trailing control the text carries the padding itself, so the row only has
-            // to keep the button side's 8pt when there is a button on that side.
-            .padding(.trailing, hasTrailing && !withDismissAction ? buttonSidePadding : 0)
+            content
+        }
+    }
+}
+
+// MARK: - Layout
+
+enum ExpressiveSnackbarPart {
+    case content, action, dismissAction
+}
+
+struct ExpressiveSnackbarPartKey: LayoutValueKey {
+    static let defaultValue = ExpressiveSnackbarPart.content
+}
+
+/// Where a snackbar puts its parts. Ported from `LegacyOneRowSnackbar` and
+/// `LegacyNewLineButtonSnackbar` in `Snackbar.kt`, which are what Compose runs: the newer pair beside
+/// them waits behind `isSnackbarStylingFixEnabled`.
+struct ExpressiveSnackbarLayout: Layout {
+    /// The action on a line of its own, under the content. Without an action there is one row either way.
+    let isStacked: Bool
+
+    /// `ContainerMaxWidth`. Wider than this a line of text is no longer glanceable. In one row it is
+    /// the content and buttons that it limits, inside the padding.
+    static let maxWidth: CGFloat = 600
+    /// `SnackbarTokens.SingleLineContainerHeight` and `TwoLinesContainerHeight`.
+    static let singleLineHeight: CGFloat = 48
+    static let twoLineHeight: CGFloat = 68
+    /// `HeightToFirstLine`: from the top to the first line's baseline, once there are two.
+    static let firstBaseline: CGFloat = 30
+    /// `HorizontalSpacing`.
+    static let leadingPadding: CGFloat = 16
+    /// `HorizontalSpacingButtonSide` and `TextEndExtraSpacing`. A close button needs neither: it is a
+    /// 48pt target around a 24pt icon, and brings its own.
+    static let trailingPadding: CGFloat = 8
+    /// `LegacySnackbarVerticalPadding`.
+    static let contentPadding: CGFloat = 6
+    /// `LongButtonVerticalOffset`: from the last baseline to the button under it.
+    static let baselineToButton: CGFloat = 12
+    /// `SeparateButtonExtraY`.
+    static let bottomPadding: CGFloat = 2
+
+    /// The frames of the parts, in order, and the size of the whole.
+    struct Arrangement: Equatable {
+        var size: CGSize
+        var frames: [CGRect]
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrangement(of: subviews, in: proposal.width).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let frames = arrangement(of: subviews, in: bounds.width).frames
+        for (subview, frame) in zip(subviews, frames) {
+            subview.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                proposal: ProposedViewSize(frame.size)
+            )
         }
     }
 
-    private var hasTrailing: Bool {
-        actionLabel != nil || withDismissAction
-    }
-
-    private var text: some View {
-        // `SupportingTextFont` is bodyMedium: 14pt, regular, tracked at 0.25.
-        Text(message)
-            .font(.system(size: 14))
-            .tracking(0.25)
-            .foregroundStyle(colors.inverseOnSurface)
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    @ViewBuilder
-    private var actionButton: some View {
-        if let actionLabel {
-            Button {
-                action()
-            } label: {
-                // `ActionLabelTextFont` is labelLarge: 14pt, medium, tracked at 0.1. Material draws
-                // the action as a text button on the snackbar, so it carries a text button's 12pt
-                // of horizontal padding and nothing else — no container, since the snackbar is
-                // already one.
-                Text(actionLabel)
-                    .font(.system(size: 14, weight: .medium))
-                    .tracking(0.1)
-                    .foregroundStyle(colors.inversePrimary)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 36)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+    /// - Parameter width: What is offered. The snackbar takes all of it up to its limit; nil is asked
+    ///   for its ideal, which is that limit.
+    private func arrangement(of subviews: Subviews, in width: CGFloat?) -> Arrangement {
+        let index = { (part: ExpressiveSnackbarPart) in
+            subviews.firstIndex { $0[ExpressiveSnackbarPartKey.self] == part }
         }
-    }
+        guard let content = index(.content) else { return Arrangement(size: .zero, frames: []) }
+        let action = index(.action)
+        let dismiss = index(.dismissAction)
+        let trailing = dismiss == nil ? Self.trailingPadding : 0
+        let row = min((width ?? .infinity) - Self.leadingPadding - trailing, Self.maxWidth)
+        // A label that is longer than the snackbar wraps, and does not run off the end of it.
+        let offer = ProposedViewSize(width: max(row, 0), height: nil)
+        let actionSize = action.map { subviews[$0].sizeThatFits(offer) } ?? .zero
+        let dismissSize = dismiss.map { subviews[$0].sizeThatFits(offer) } ?? .zero
+        var frames = [CGRect](repeating: .zero, count: subviews.count)
 
-    @ViewBuilder
-    private var dismissButton: some View {
-        if withDismissAction {
-            Button {
-                onDismiss()
-            } label: {
-                // `IconSize` is 24, inside the 48pt target an icon button always measures.
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(colors.inverseOnSurface)
-                    .frame(width: 48, height: 48)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Dismiss"))
+        func measureContent(width: CGFloat) -> ViewDimensions {
+            subviews[content].dimensions(in: ProposedViewSize(width: max(width, 0), height: nil))
         }
+
+        if isStacked, action != nil {
+            let width = min(width ?? .infinity, Self.maxWidth)
+            let text = measureContent(width: width - Self.leadingPadding - Self.trailingPadding)
+            let top = max(Self.firstBaseline - text[.firstTextBaseline], 0)
+            let under = max(Self.baselineToButton - (text.height - text[.lastTextBaseline]), 0)
+            let buttonsY = top + text.height + under
+            let buttonsHeight = max(actionSize.height, dismissSize.height)
+            frames[content] = CGRect(x: Self.leadingPadding, y: top, width: text.width, height: text.height)
+            let dismissX = width - trailing - dismissSize.width
+            if let dismiss { frames[dismiss] = CGRect(origin: CGPoint(x: dismissX, y: buttonsY), size: dismissSize) }
+            if let action {
+                frames[action] = CGRect(origin: CGPoint(x: dismissX - actionSize.width, y: buttonsY), size: actionSize)
+            }
+            return Arrangement(
+                size: CGSize(width: width, height: buttonsY + buttonsHeight + Self.bottomPadding), frames: frames
+            )
+        }
+
+        let text = measureContent(
+            width: row - actionSize.width - dismissSize.width - (dismiss == nil ? Self.trailingPadding : 0)
+        )
+        let buttonsHeight = max(actionSize.height, dismissSize.height)
+        let isOneLine = text[.lastTextBaseline] - text[.firstTextBaseline] < 1
+        let height: CGFloat
+        let textY: CGFloat
+        let actionY: CGFloat
+        if isOneLine {
+            // Compose's height has nothing to do with the text. Here text grows with the reader's
+            // setting, further than the 48 allows for.
+            height = max(Self.singleLineHeight, buttonsHeight, text.height + 2 * Self.contentPadding)
+            textY = (height - text.height) / 2
+            // The two are set in different roles, and it is their baselines that line up.
+            let actionBaseline = action.map { subviews[$0].dimensions(in: offer)[.firstTextBaseline] } ?? 0
+            actionY = min(max(textY + text[.firstTextBaseline] - actionBaseline, 0), height - actionSize.height)
+        } else {
+            textY = max(Self.firstBaseline - text[.firstTextBaseline], 0)
+            height = max(Self.twoLineHeight, buttonsHeight, textY + text.height + Self.contentPadding)
+            actionY = (height - actionSize.height) / 2
+        }
+        let dismissX = Self.leadingPadding + row - dismissSize.width
+        frames[content] = CGRect(x: Self.leadingPadding, y: textY, width: text.width, height: text.height)
+        if let dismiss {
+            frames[dismiss] = CGRect(
+                origin: CGPoint(x: dismissX, y: (height - dismissSize.height) / 2), size: dismissSize
+            )
+        }
+        if let action {
+            frames[action] = CGRect(origin: CGPoint(x: dismissX - actionSize.width, y: actionY), size: actionSize)
+        }
+        return Arrangement(size: CGSize(width: Self.leadingPadding + row + trailing, height: height), frames: frames)
     }
 }

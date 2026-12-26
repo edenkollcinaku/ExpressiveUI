@@ -33,7 +33,7 @@ nothing in it is the only way to do anything, and nothing in it should need a de
 ## The host
 
 The state object holds the snackbar being shown; the host view draws it. `expressiveSnackbarHost(_:)`
-is the overlay most screens want — bottom, inside the safe area, with Material's 16pt margin.
+is the overlay most screens want — bottom, inside the safe area, with Material's 12pt margin.
 
 Where a screen has a navigation bar or a FAB, place the host yourself so it can be padded clear of
 them, since Material asks for the snackbar above both:
@@ -42,8 +42,8 @@ them, since Material asks for the snackbar above both:
 content
     .overlay(alignment: .bottom) {
         ExpressiveSnackbarHost(snackbars)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 16 + navigationBarHeight)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 12 + navigationBarHeight)
     }
 ```
 
@@ -59,13 +59,40 @@ ExpressiveSnackbarHost(snackbars) { data in
 }
 ```
 
+What it draws may need more than a message. Give `showSnackbar` an `ExpressiveSnackbarVisuals` of your
+own, and the closure finds it again in `data.visuals`:
+
+```swift
+struct UploadFailed: ExpressiveSnackbarVisuals {
+    let message: LocalizedStringKey = "The upload failed"
+    let actionLabel: LocalizedStringKey? = "Retry"
+    let fileName: String
+}
+
+await snackbars.showSnackbar(UploadFailed(fileName: file.name))
+```
+
 `ExpressiveSnackbar` also builds from its parts, with no host behind it — Compose's second
 `Snackbar` overload, for the cases where the queue would be in the way: a snackbar that is simply
 part of a layout, a preview, or a still.
 
 ```swift
-ExpressiveSnackbar(message: "Message deleted", actionLabel: "Undo") { undo() }
+ExpressiveSnackbar(message: "Message deleted", actionLabel: "Undo", action: { undo() })
 ```
+
+With content of your own it is a container with three places in it, for text that is not in the string
+catalogue or a message with an icon:
+
+```swift
+ExpressiveSnackbar {
+    Text(verbatim: "\(file.name) was uploaded")
+} action: {
+    Button("Show") { show(file) }
+}
+```
+
+The action is Compose's `TextButton`, with 12 at either side, in the snackbar's colour. `colors:` and
+`shape:` change the rest.
 
 A snackbar that *appears* in response to something wants the host, which is what times it out and
 keeps two of them apart.
@@ -82,6 +109,9 @@ when the view does, and nothing has to be torn down by hand.
 
 `dismissCurrent()` takes the current one away as though it had timed out.
 
+The host does the counting. A snackbar asked for while the host is not on screen waits for it, and has
+its full time once it is back.
+
 ## Duration
 
 | Duration | Seconds |
@@ -97,9 +127,10 @@ literal `.short`.
 
 Anything indefinite wants `withDismissAction: true`. There is otherwise no way out of it.
 
-VoiceOver users are the case the four seconds is worst for: the speech can still be running when the
-snackbar leaves, and nothing brings it back. Where a message matters, pass `.indefinite` with a
-dismiss action rather than relying on a timeout.
+With VoiceOver or Switch Control on the first two are three times as long, since the speech can still be
+running when four seconds are up. `expressiveSnackbarTimeoutScale(_:)` changes the three, and `.infinity`
+leaves every snackbar up until it is answered. On Android the reader sets this for the whole phone, under
+"Time to take action"; iOS has no such setting to ask.
 
 ## Geometry
 
@@ -108,19 +139,20 @@ dismiss action rather than relying on a timeout.
 | `SingleLineContainerHeight` | 48 |
 | `TwoLinesContainerHeight` | 68 |
 | `ContainerShape` | corner extra small, 4 |
-| `ContainerMaxWidth` | 600 |
+| `ContainerMaxWidth` | 600, inside the padding |
 | `HorizontalSpacing` | 16 |
-| `HorizontalSpacingButtonSide` | 8 |
+| `HorizontalSpacingButtonSide` | 8, or 0 beside a close button |
 | `TextEndExtraSpacing` | 8 |
-| `SnackbarVerticalPadding` | 6 |
-| `IconSize` | 24 |
+| `HeightToFirstLine` | 30, to the first baseline when there are two lines |
+| `IconSize` | 24, in a 48pt target |
 
-The container is capped at 600pt rather than run the width of a tablet, where a line of text that
-long has stopped being glanceable.
+The container is capped rather than run the width of a tablet, where a line of text that long has
+stopped being glanceable. The heights are the least there is, and larger text makes the snackbar taller.
 
-`actionOnNewLine: true` puts the action under the message, which is what a long action label needs —
-the container then measures its two-line height. It is a property of the snackbar view, so it is
-passed where you build one: `ExpressiveSnackbarHost(snackbars) { ExpressiveSnackbar($0, actionOnNewLine: true) }`.
+`actionOnNewLine: true` puts the action under the message, which is what a long action label needs. The
+snackbar is then 92 tall for one line of text and 112 for two. Without an action it changes nothing. It is
+a property of the snackbar view, so it is passed where you build one:
+`ExpressiveSnackbarHost(snackbars) { ExpressiveSnackbar($0, actionOnNewLine: true) }`.
 
 ## Colour
 
@@ -141,7 +173,14 @@ scrolling underneath it, so the shadow has something to fall on and is cast for 
 
 ## Motion
 
-Compose fades a snackbar in over 150ms while scaling it from 0.8, and fades it out over 75ms. Split
-across this library's two springs, the scale is spatial and the opacity is effects: the thing arrives
-with the overshoot every other Expressive component has, and its colour settles well before its size
-does.
+A snackbar scales from 0.8 on the fast spatial spring and fades on the fast effects one, and leaves the
+same way. The next one arrives as the last is leaving. With Reduce Motion on it only fades.
+
+## Accessibility
+
+VoiceOver reads the message and the action's label when the snackbar arrives, after whatever it is
+saying. The snackbar is announced as an "Alert" on the way in, its message has a "Dismiss" action whether
+there is a close button or not, and it goes on a two-finger scrub. The words are `paneTitle` and `dismissLabel` on
+`ExpressiveSnackbarHost`.
+
+The close button has a tooltip, as any button does that is only an icon.

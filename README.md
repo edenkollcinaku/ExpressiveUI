@@ -94,7 +94,9 @@ ContentView()
 | Navigation bar | `ExpressiveNavigationBar` | [Docs/NavigationBar.md](Docs/NavigationBar.md) |
 | Search | `ExpressiveSearchBar` | [Docs/Search.md](Docs/Search.md) |
 | Toolbar | `ExpressiveDockedToolbar`, `ExpressiveFloatingToolbar` | [Docs/Toolbar.md](Docs/Toolbar.md) |
-| Snackbar | `ExpressiveSnackbarHost` | [Docs/Snackbar.md](Docs/Snackbar.md) |
+| Dialogs | `.expressiveAlert`, `.expressiveDialog`, `.expressiveFullScreenDialog` | [Docs/Dialog.md](Docs/Dialog.md) |
+| Tooltips | `.expressiveTooltip`, `.expressiveRichTooltip` | [Docs/Tooltip.md](Docs/Tooltip.md) |
+| Snackbar | `ExpressiveSnackbarHost`, `ExpressiveSnackbar` | [Docs/Snackbar.md](Docs/Snackbar.md) |
 | Text field | `ExpressiveTextField`, `ExpressiveSecureField` | [Docs/TextField.md](Docs/TextField.md) |
 | Slider | `ExpressiveSlider`, `ExpressiveVerticalSlider`, `ExpressiveRangeSlider` | [Docs/Slider.md](Docs/Slider.md) |
 | Loading indicator | `ExpressiveLoadingIndicator` | [Docs/LoadingIndicator.md](Docs/LoadingIndicator.md) |

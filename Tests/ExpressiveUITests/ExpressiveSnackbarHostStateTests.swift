@@ -125,17 +125,99 @@ final class ExpressiveSnackbarHostStateTests: XCTestCase {
         _ = await third.value
     }
 
-    func testTimingOutTakesItAwayOnItsOwn() async throws {
-        let state = ExpressiveSnackbarHostState()
-        // Nothing here waits four seconds: the point is that a duration with a number on it ends
-        // the snackbar without anyone touching it, and `short` is the shortest one Material names.
-        let showing = Task { await state.showSnackbar("Saved", duration: .short) }
-        _ = try await waitForSnackbar(on: state)
+    /// The cancelled call finishes a moment after the next one has started, and must not take that one
+    /// with it.
+    func testACancelledSnackbarDoesNotTakeTheNextOneWithIt() async throws {
+        for _ in 0..<20 {
+            let state = ExpressiveSnackbarHostState()
+            let first = Task { await state.showSnackbar("First", duration: .indefinite) }
+            _ = try await waitForSnackbar(on: state)
 
+            first.cancel()
+            let second = Task { await state.showSnackbar("Second", duration: .indefinite) }
+            _ = await first.value
+            try await Task.sleep(nanoseconds: 10_000_000)
+            XCTAssertEqual(state.current?.message, "Second")
+
+            state.dismissCurrent()
+            _ = await second.value
+        }
+    }
+
+    func testCancelledBeforeItStartedItIsNeverShown() async throws {
+        let state = ExpressiveSnackbarHostState()
+        let showing = Task { await state.showSnackbar("Offline", duration: .indefinite) }
+        showing.cancel()
         let result = await showing.value
         XCTAssertEqual(result, .dismissed)
         XCTAssertNil(state.current)
     }
+
+    func testDataFromASnackbarThatHasGoneEndsNothing() async throws {
+        let state = ExpressiveSnackbarHostState()
+        let first = Task { await state.showSnackbar("First", duration: .indefinite) }
+        let old = try await waitForSnackbar(on: state)
+        old.dismiss()
+        _ = await first.value
+
+        let second = Task { await state.showSnackbar("Second", duration: .indefinite) }
+        _ = try await waitForSnackbar(on: state)
+        old.performAction()
+        XCTAssertEqual(state.current?.message, "Second")
+        state.dismissCurrent()
+        let result = await second.value
+        XCTAssertEqual(result, .dismissed)
+    }
+
+    func testVisualsOfYourOwnGoThroughTheSameQueue() async throws {
+        struct Failure: ExpressiveSnackbarVisuals {
+            let message: LocalizedStringKey = "The upload failed"
+            let actionLabel: LocalizedStringKey? = "Retry"
+            let file: String
+        }
+        let state = ExpressiveSnackbarHostState()
+        let showing = Task { await state.showSnackbar(Failure(file: "a.txt")) }
+        let data = try await waitForSnackbar(on: state)
+        XCTAssertEqual((data.visuals as? Failure)?.file, "a.txt")
+        XCTAssertEqual(data.duration, .indefinite, "it has an action")
+        XCTAssertFalse(data.withDismissAction)
+        data.performAction()
+        let result = await showing.value
+        XCTAssertEqual(result, .actionPerformed)
+    }
+
+    func testAssistiveTechnologyGetsLonger() {
+        XCTAssertEqual(ExpressiveSnackbarDuration.short.seconds(scaledBy: 3), 12)
+        XCTAssertEqual(ExpressiveSnackbarDuration.long.seconds(scaledBy: 1), 10)
+        XCTAssertNil(ExpressiveSnackbarDuration.indefinite.seconds(scaledBy: 3))
+        XCTAssertEqual(ExpressiveSnackbarDuration.short.seconds(scaledBy: -1), 0)
+        XCTAssertNil(ExpressiveSnackbarDuration.short.seconds(scaledBy: .infinity), "until it is answered")
+        XCTAssertNil(ExpressiveSnackbarDuration.short.seconds(scaledBy: .nan))
+        XCTAssertEqual(ExpressiveSnackbarDuration.short.seconds(scaledBy: 1e30), 86_400, "a number the clock can count to")
+    }
+
+    #if os(macOS)
+    /// The countdown is the host's: a snackbar nobody can see is not running out.
+    func testItTimesOutInAHostAndWaitsWithoutOne() async throws {
+        let state = ExpressiveSnackbarHostState()
+        let showing = Task { await state.showSnackbar("Saved", duration: .short) }
+        _ = try await waitForSnackbar(on: state)
+        try await Task.sleep(nanoseconds: 4_500_000_000)
+        XCTAssertNotNil(state.current)
+
+        var said: [String] = []
+        ExpressiveAnnouncement.observer = { said.append($0) }
+        defer { ExpressiveAnnouncement.observer = nil }
+        let shown = Date()
+        let window = offscreenWindow(ExpressiveSnackbarHost(state), size: CGSize(width: 402, height: 200))
+        defer { window.close() }
+        let result = await showing.value
+        XCTAssertEqual(result, .dismissed)
+        XCTAssertNil(state.current)
+        XCTAssertEqual(Date().timeIntervalSince(shown), 4, accuracy: 0.6)
+        XCTAssertEqual(said, ["Saved"])
+    }
+    #endif
 
     // MARK: - Helpers
 
