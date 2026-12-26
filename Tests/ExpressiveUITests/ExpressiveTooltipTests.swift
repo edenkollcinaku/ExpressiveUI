@@ -130,7 +130,7 @@ final class ExpressiveTooltipTests: XCTestCase {
         // 28 to the title's baseline and 24 to the text's, 16 under it, and a 48pt button with 8 below.
         XCTAssertEqual(whole.height, 154, accuracy: 1.5)
 
-        let bare = size(ExpressiveRichTooltip(title: nil, text: Text(verbatim: "Short"), action: EmptyView()))
+        let bare = size(ExpressiveRichTooltip(title: Text?.none, text: Text(verbatim: "Short"), action: EmptyView()))
         XCTAssertEqual(bare.height, 28, accuracy: 0.5, "a text by itself is padded as a plain one is")
     }
 
@@ -234,6 +234,64 @@ final class ExpressiveTooltipTests: XCTestCase {
         state.dismiss()
     }
 
+    // MARK: Views in place of the texts
+
+    /// The frame of the tooltip that `view` has, and of what is in it.
+    private func shown(_ state: ExpressiveTooltipState, _ log: FrameLog, _ view: some View) throws -> CGRect {
+        let window = offscreenWindow(view, size: CGSize(width: 402, height: 400))
+        defer { window.close() }
+        state.show()
+        // Until it has done growing, near enough.
+        settle(0.6)
+        XCTAssertEqual(window.childWindows?.count, 1)
+        return log["content"]
+    }
+
+    /// `PlainTooltip`'s content is a composable, padded as a text is.
+    func testAPlainTooltipHoldsAnyView() throws {
+        let plain = size(ExpressivePlainTooltip(text: Color.red.frame(width: 90, height: 50)))
+        XCTAssertEqual(plain, CGSize(width: 90 + 2 * 8, height: 50 + 2 * 4))
+
+        var said: [String] = []
+        ExpressiveAnnouncement.observer = { said.append($0) }
+        defer { ExpressiveAnnouncement.observer = nil }
+        let state = ExpressiveTooltipState(isPersistent: true), log = FrameLog()
+        let content = try shown(state, log, Color.gray.frame(width: 48, height: 48)
+            .expressiveTooltip(announcement: Text(verbatim: "Save, Command S"), state: state) {
+                Color.red.frame(width: 90, height: 20)
+                Color.red.frame(width: 30, height: 20).logFrame("content", to: log)
+            })
+        XCTAssertEqual(content.height, 20, accuracy: 0.5)
+        // The control is from 176 to 224 of 400, and the tooltip 4 over it with 4 of padding of its own.
+        XCTAssertEqual(content.maxY, 176 - 4 - 4, accuracy: 0.5, "the second is under the first")
+        XCTAssertEqual(content.minX, 201 - 45, accuracy: 0.5)
+        XCTAssertEqual(said, ["Save, Command S"])
+    }
+
+    /// `paddingFromBaseline` gives all of its space to what has no baseline.
+    func testARichTooltipHoldsAnyViews() throws {
+        let picture = Color.red.frame(width: 100, height: 50)
+        XCTAssertEqual(
+            size(ExpressiveRichTooltip(title: picture, text: picture, action: EmptyView())),
+            CGSize(width: 100 + 2 * 16, height: 28 + 50 + 24 + 50 + 16)
+        )
+
+        var said: [String] = []
+        ExpressiveAnnouncement.observer = { said.append($0) }
+        defer { ExpressiveAnnouncement.observer = nil }
+        func content(isTitled: Bool) throws -> CGRect {
+            let state = ExpressiveTooltipState(isPersistent: true), log = FrameLog()
+            return try shown(state, log, Color.gray.frame(width: 48, height: 48).expressiveRichTooltip(state: state) {
+                picture.logFrame("content", to: log)
+            } title: {
+                if isTitled { Text(verbatim: "Title") }
+            })
+        }
+        XCTAssertEqual(try content(isTitled: true).maxY, 176 - 4 - 16, accuracy: 0.5)
+        XCTAssertEqual(try content(isTitled: false).maxY, 176 - 4 - 4, accuracy: 0.5, "a title that is not there is none")
+        XCTAssertEqual(said, ["Tooltip", "Tooltip"])
+    }
+
     // MARK: On screen
 
     func testItComesUpOverItsAnchorAndSaysSo() throws {
@@ -255,6 +313,26 @@ final class ExpressiveTooltipTests: XCTestCase {
         XCTAssertTrue(window.childWindows?.isEmpty ?? true)
     }
 
+    /// The shadow of a rich tooltip, which is black all the way across, does not show through it.
+    func testItFadesAsOnePicture() throws {
+        let state = ExpressiveTooltipState(isPersistent: true)
+        let window = offscreenWindow(
+            Color.gray.frame(width: 48, height: 48)
+                .expressiveRichTooltip(text: "Off for this app.", state: state, colors: .init(container: .white, content: .white))
+                .expressiveMotion(.slow),
+            size: CGSize(width: 402, height: 400)
+        )
+        defer { window.close() }
+        state.show()
+        settle(0.6)
+        let popup = try XCTUnwrap(window.childWindows?.first)
+        let tooltip = try colour(at: CGRect(x: 201, y: 156, width: 0, height: 0), in: popup)
+        XCTAssertGreaterThan(tooltip.alphaComponent, 0.05, "there is no tooltip yet")
+        XCTAssertLessThan(tooltip.alphaComponent, 0.95, "the tooltip is all there already")
+        XCTAssertEqual(tooltip.redComponent, 1, accuracy: 0.02)
+        state.dismiss()
+    }
+
     func testTheCallSitesCompile() {
         let state = ExpressiveTooltipState()
         _ = Color.clear.expressiveTooltip("Add to favourites")
@@ -263,6 +341,12 @@ final class ExpressiveTooltipTests: XCTestCase {
         _ = Color.clear.expressiveRichTooltip("Title", text: "Text")
         _ = Color.clear.expressiveRichTooltip("Title", text: "Text") { Button("Action") {} }
         _ = Color.clear.expressiveRichTooltip(title: nil, text: Text(verbatim: "Text")) { Button("Action") {} }
+        _ = Color.clear.expressiveTooltip { Image(systemName: "heart") }
+        _ = Color.clear.expressiveRichTooltip { Text("Text") }
+        _ = Color.clear.expressiveRichTooltip { Text("Text") } action: { Button("Action") {} }
+        _ = Color.clear.expressiveRichTooltip(caret: .standard) { Text("Text") } title: { Text("Title") } action: {
+            Button("Action") {}
+        }
     }
 }
 #endif

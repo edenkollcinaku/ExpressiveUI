@@ -22,6 +22,28 @@ LocationButton()
 
 Both are for things that can be done without. Nobody has to find a tooltip to use the screen.
 
+Compose fills a tooltip with composables, and a view goes in here too. The text in it has the tooltip's
+style and colour:
+
+```swift
+SaveButton()
+    .expressiveTooltip(announcement: Text("Save, Command S")) {
+        HStack { Text("Save"); Text("⌘S").opacity(0.7) }
+    }
+
+FilterButton()
+    .expressiveRichTooltip(announcement: Text("Filters. They stay on until you clear them.")) {
+        Label("They stay on until you clear them.", systemImage: "pin")
+    } title: {
+        Text("Filters")
+    } action: {
+        Button("Clear") { clear() }
+    }
+```
+
+VoiceOver cannot tell what a view says as it comes up. `announcement` is what it says instead, and
+without one it only says "Tooltip".
+
 ## What brings it up
 
 | | Comes up | Goes |

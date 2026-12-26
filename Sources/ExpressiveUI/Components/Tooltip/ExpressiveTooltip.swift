@@ -96,6 +96,48 @@ public extension View {
         )
     }
 
+    /// Gives a control a tooltip with anything in it: a name with a key to press for it, say. Text is in
+    /// the tooltip's own style and colour until it says otherwise.
+    ///
+    /// ```swift
+    /// SaveButton()
+    ///     .expressiveTooltip(announcement: Text("Save, Command S")) {
+    ///         HStack { Text("Save"); Text("⌘S").opacity(0.7) }
+    ///     }
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - announcement: What VoiceOver says as the tooltip comes up, since it cannot tell from a view.
+    ///     Without it, it says no more than `paneTitle`.
+    ///   - content: What is in the tooltip. Several views are one under another.
+    func expressiveTooltip<Content: View>(
+        announcement: Text? = nil,
+        position: ExpressiveTooltipPosition = .above,
+        caret: ExpressiveTooltipCaret? = nil,
+        state: ExpressiveTooltipState? = nil,
+        colors: ExpressiveTooltipColors = ExpressiveTooltipColors(),
+        shape: ExpressiveCornerShape? = nil,
+        maxWidth: CGFloat = 200,
+        spacing: CGFloat = 4,
+        allowsUserInput: Bool = true,
+        accessibilityActionLabel: LocalizedStringKey = "Show tooltip",
+        paneTitle: LocalizedStringKey = "Tooltip",
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let content = VStack(alignment: .leading, spacing: 0, content: content)
+        return modifier(
+            ExpressiveTooltipModifier(
+                state: state, isPersistent: false, position: position, caret: caret, spacing: spacing,
+                allowsUserInput: allowsUserInput, hasAction: false,
+                actionLabel: accessibilityActionLabel, paneTitle: paneTitle,
+                announcement: [announcement ?? Text(paneTitle)],
+                tooltip: { _ in
+                    ExpressivePlainTooltip(text: content, colors: colors, shape: shape, caret: caret, maxWidth: maxWidth)
+                }
+            )
+        )
+    }
+
     /// Gives a control an explanation of its own: a sentence or two, under a title if it needs one,
     /// with one thing to do about it. Compose's `RichTooltip` in a `TooltipBox`.
     ///
@@ -180,16 +222,81 @@ public extension View {
             )
         )
     }
+
+    /// Gives a control a rich tooltip with a view for its text, and one for its title.
+    ///
+    /// ```swift
+    /// FilterButton()
+    ///     .expressiveRichTooltip(announcement: Text("Filters. They stay on until you clear them.")) {
+    ///         Label("They stay on until you clear them.", systemImage: "line.3.horizontal.decrease")
+    ///     } title: {
+    ///         Text("Filters")
+    ///     } action: {
+    ///         Button("Clear") { clear() }
+    ///     }
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - announcement: What VoiceOver says as the tooltip comes up, since it cannot tell from a view.
+    ///     Without it, it says no more than `paneTitle`.
+    ///   - content: What the tooltip says. Several views are one under another.
+    ///   - title: What is over that.
+    ///   - action: One button, drawn as a text button.
+    func expressiveRichTooltip<Content: View, Title: View, Action: View>(
+        announcement: Text? = nil,
+        position: ExpressiveTooltipPosition = .above,
+        caret: ExpressiveTooltipCaret? = nil,
+        state: ExpressiveTooltipState? = nil,
+        colors: ExpressiveTooltipColors = ExpressiveTooltipColors(),
+        shape: ExpressiveCornerShape? = nil,
+        maxWidth: CGFloat = 320,
+        spacing: CGFloat = 4,
+        allowsUserInput: Bool = true,
+        accessibilityActionLabel: LocalizedStringKey = "Show tooltip",
+        paneTitle: LocalizedStringKey = "Tooltip",
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder title: () -> Title = { EmptyView() },
+        @ViewBuilder action: () -> Action = { EmptyView() }
+    ) -> some View {
+        let content = VStack(alignment: .leading, spacing: 0, content: content)
+        let title = title()
+        let action = action()
+        let hasAction = Action.self != EmptyView.self
+        return modifier(
+            ExpressiveTooltipModifier(
+                state: state, isPersistent: hasAction, position: position, caret: caret, spacing: spacing,
+                allowsUserInput: allowsUserInput, hasAction: hasAction,
+                actionLabel: accessibilityActionLabel, paneTitle: paneTitle,
+                announcement: [announcement ?? Text(paneTitle)],
+                tooltip: { dismiss in
+                    ExpressiveSlotReader(slot: title) { hasTitle in
+                        ExpressiveRichTooltip(
+                            title: hasTitle ? VStack(alignment: .leading, spacing: 0) { title } : nil, text: content,
+                            colors: colors, shape: shape, caret: caret, maxWidth: maxWidth, dismiss: dismiss,
+                            action: action
+                        )
+                    }
+                }
+            )
+        )
+    }
 }
 
 // MARK: - The tooltips
 
+private extension View {
+    /// A text is set on the lines of its role, however many it has. A view keeps the height it has.
+    @ViewBuilder func tooltipTextStyle(_ role: KeyPath<ExpressiveTypography, ExpressiveTextStyle>) -> some View {
+        if Self.self == Text.self { expressiveTextStyle(role) } else { expressiveSlotTextStyle(role) }
+    }
+}
+
 /// `PlainTooltip`: a word or two on the inverse surface.
-struct ExpressivePlainTooltip: View {
+struct ExpressivePlainTooltip<Content: View>: View {
     @Environment(\.expressiveColors) private var themeColors
     @Environment(\.expressiveCorners) private var corners
 
-    let text: Text
+    let text: Content
     var colors = ExpressiveTooltipColors()
     var shape: ExpressiveCornerShape?
     var caret: ExpressiveTooltipCaret?
@@ -198,7 +305,7 @@ struct ExpressivePlainTooltip: View {
     var body: some View {
         ExpressiveTooltipBounds(maxWidth: maxWidth) {
             text
-                .expressiveTextStyle(\.bodySmall)
+                .tooltipTextStyle(\.bodySmall)
                 .multilineTextAlignment(.leading)
                 // `PlainTooltipContentPadding`.
                 .padding(.horizontal, 8)
@@ -216,12 +323,12 @@ struct ExpressivePlainTooltip: View {
 }
 
 /// `RichTooltip`: a title, a text and an action on a surface of their own.
-struct ExpressiveRichTooltip<Action: View>: View {
+struct ExpressiveRichTooltip<Title: View, Content: View, Action: View>: View {
     @Environment(\.expressiveColors) private var themeColors
     @Environment(\.expressiveCorners) private var corners
 
-    let title: Text?
-    let text: Text
+    let title: Title?
+    let text: Content
     var colors = ExpressiveTooltipColors()
     var shape: ExpressiveCornerShape?
     var caret: ExpressiveTooltipCaret?
@@ -237,13 +344,13 @@ struct ExpressiveRichTooltip<Action: View>: View {
                 if let title {
                     // `HeightToSubheadFirstLine`.
                     ExpressiveBaselinePadding(top: 28) {
-                        title.expressiveTextStyle(\.titleSmall)
+                        title.tooltipTextStyle(\.titleSmall)
                     }
-                    .foregroundStyle(colors.title ?? themeColors.onSurfaceVariant)
+                    .expressiveContentColor(colors.title ?? themeColors.onSurfaceVariant)
                     .accessibilityAddTraits(.isHeader)
                 }
                 supportingText
-                    .foregroundStyle(colors.content ?? themeColors.onSurfaceVariant)
+                    .expressiveContentColor(colors.content ?? themeColors.onSurfaceVariant)
                 if hasAction {
                     ExpressiveDismissingButtons(dismiss: dismiss) { action }
                         .expressiveContentColor(colors.action ?? themeColors.primary)
@@ -267,7 +374,7 @@ struct ExpressiveRichTooltip<Action: View>: View {
 
     /// `textVerticalPadding`: a text by itself is padded as a plain tooltip's is.
     @ViewBuilder private var supportingText: some View {
-        let text = text.expressiveTextStyle(\.bodyMedium)
+        let text = text.tooltipTextStyle(\.bodyMedium)
         if title == nil, !hasAction {
             text.padding(.vertical, 4)
         } else {

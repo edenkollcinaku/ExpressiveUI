@@ -121,6 +121,8 @@ private struct ExpressiveTooltipArrival<Tooltip: View>: View {
             .accessibilityLabel(Text(paneTitle))
             .scaleEffect(isVisible || reduceMotion ? 1 : 0.8)
             .animation(motion.fastSpatial, value: isVisible)
+            // Fades as one picture. A rich tooltip's shadow would show through it otherwise.
+            .compositingGroup()
             .opacity(isVisible ? 1 : 0)
             .animation(motion.fastEffects, value: isVisible)
             .onChange(of: isVisible) { visible in

@@ -141,15 +141,16 @@ private struct ExpressiveDismissingButtonStyle: PrimitiveButtonStyle {
 }
 
 /// `paddingFromBaseline`: so much space from the top edge to the first line's baseline, and so much
-/// from the last line's to the bottom, whatever the font makes of its lines.
+/// from the last line's to the bottom, whatever the font makes of its lines. What has no text in it has
+/// no baseline either, and the whole space is over it.
 struct ExpressiveBaselinePadding: Layout {
     var top: CGFloat?
     var bottom: CGFloat?
 
     private func insets(of text: ViewDimensions) -> (top: CGFloat, bottom: CGFloat) {
         (
-            top.map { max($0 - text[.firstTextBaseline], 0) } ?? 0,
-            bottom.map { max($0 - (text.height - text[.lastTextBaseline]), 0) } ?? 0
+            top.map { max($0 - (text[explicit: .firstTextBaseline] ?? 0), 0) } ?? 0,
+            bottom.map { max($0 - (text.height - (text[explicit: .lastTextBaseline] ?? 0)), 0) } ?? 0
         )
     }
 
