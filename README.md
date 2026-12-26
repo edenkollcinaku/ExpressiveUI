@@ -76,6 +76,7 @@ ContentView()
 | Icon toggle button | `.toggleStyle(.expressiveIcon)` | [Docs/IconButton.md](Docs/IconButton.md#icon-toggle-buttons) |
 | Card | `ExpressiveCard` | [Docs/Card.md](Docs/Card.md) |
 | Lists | `ExpressiveListItem`, `ExpressiveSegmentedList`, `ExpressiveExpandableListItem` | [Docs/ListItem.md](Docs/ListItem.md) |
+| Swipe to dismiss | `ExpressiveSwipeToDismissBox` | [Docs/SwipeToDismiss.md](Docs/SwipeToDismiss.md) |
 | Divider | `ExpressiveDivider` | [Docs/Divider.md](Docs/Divider.md) |
 | Badge | `.expressiveBadge(_:)` | [Docs/Badge.md](Docs/Badge.md) |
 | Chips | `ExpressiveAssistChip`, `ExpressiveFilterChip`, `ExpressiveInputChip`, `ExpressiveSuggestionChip` | [Docs/Chip.md](Docs/Chip.md) |

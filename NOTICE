@@ -44,8 +44,8 @@ stands on (androidx.compose.foundation, androidx.compose.animation, android.widg
 Derived from androidx.compose.material3 (AlertDialog, Badge, BottomSheet, BottomSheetScaffold,
 Card, Checkbox, Chip, FloatingActionButton, FloatingActionButtonMenu,
 HorizontalCenterOptically, ListItem, ListItemDefaults, Menu, OutlinedTextField, RadioButton,
-ScrollField, Scrollbar, SheetDefaults, Slider, Snackbar, SnackbarHost, Switch, Tab, TabRow,
-TextFieldDefaults, Tooltip, pulltorefresh, internal.BasicTooltip,
+ScrollField, Scrollbar, SheetDefaults, Slider, Snackbar, SnackbarHost, SwipeToDismissBox,
+Switch, Tab, TabRow, TextFieldDefaults, Tooltip, pulltorefresh, internal.BasicTooltip,
 internal.CircularWavyProgressModifiers, internal.Elevation,
 internal.LinearWavyProgressModifiers, internal.MenuPosition, internal.TextFieldImpl):
 
@@ -75,6 +75,7 @@ internal.LinearWavyProgressModifiers, internal.MenuPosition, internal.TextFieldI
     Sources/ExpressiveUI/Components/Slider/ExpressiveSliderValues.swift
     Sources/ExpressiveUI/Components/Snackbar/ExpressiveSnackbar.swift
     Sources/ExpressiveUI/Components/Snackbar/ExpressiveSnackbarHost.swift
+    Sources/ExpressiveUI/Components/SwipeToDismiss/ExpressiveSwipeToDismissState.swift
     Sources/ExpressiveUI/Components/Switch/ExpressiveSwitch.swift (thumb placement and colours)
     Sources/ExpressiveUI/Components/Tabs/ExpressiveTabGeometry.swift
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldColors.swift
@@ -91,6 +92,7 @@ Derived from AnchoredDraggable and SnapFlingBehavior in androidx.compose.foundat
 from SpringSimulation and FloatDecayAnimationSpec in androidx.compose.animation.core:
 
     Sources/ExpressiveUI/Components/Sheet/ExpressiveAnchoredDraggable.swift
+    Sources/ExpressiveUI/Components/SwipeToDismiss/ExpressiveSwipeToDismissState.swift
 
 Derived from androidx.compose.foundation.pager (the fling and where it snaps to):
 
