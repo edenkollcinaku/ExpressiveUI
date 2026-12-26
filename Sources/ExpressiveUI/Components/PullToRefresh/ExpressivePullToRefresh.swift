@@ -1,6 +1,7 @@
 // A port of `PullToRefresh.kt` from androidx.compose.material3 1.5.0-rc01, Copyright 2023 The
 // Android Open Source Project, Apache License 2.0.
 
+import Combine
 import SwiftUI
 
 /// How far a pull has got, which is what an indicator is drawn from — `PullToRefreshState`.
@@ -26,6 +27,50 @@ public struct ExpressivePullToRefreshState: Equatable, Sendable {
         self.isRefreshing = isRefreshing
         self.threshold = threshold
     }
+}
+
+/// Where the indicator is, for the page around it to read and to move — `rememberPullToRefreshState`.
+///
+/// ```swift
+/// @StateObject private var position = ExpressivePullToRefreshPosition()
+///
+/// VStack(spacing: 0) {
+///     ExpressiveLinearProgressIndicator(progress: position.distanceFraction)
+///     List(messages) { MessageRow(message: $0) }
+///         .expressivePullToRefresh(position: position) { await load() }
+/// }
+/// ```
+///
+/// An indicator does not need one, as it is given ``ExpressivePullToRefreshState``. Each pull to refresh
+/// wants its own. It changes with every step of a pull, and whatever watches it is evaluated as often,
+/// so read it in a small view.
+@MainActor
+public final class ExpressivePullToRefreshPosition: ObservableObject {
+    let pull = ExpressivePull(isRefreshing: false)
+    private var changes: AnyCancellable?
+
+    public init() {
+        changes = pull.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+    }
+
+    /// How far the indicator has come down, where 0 is out of sight and 1 is the threshold. It goes on
+    /// past 1 and stops at 2.
+    ///
+    /// Once the finger has let go this is where the indicator will be, and it changes in an animation: a
+    /// size, an offset or an opacity that is worked out from it goes there along with the indicator.
+    public var distanceFraction: Double { max(0, pull.fraction) }
+
+    /// Whether the indicator is on its way to the threshold or out of sight.
+    public var isAnimating: Bool { pull.isAnimating }
+
+    /// Brings the indicator down to where it rests while refreshing. It does not begin a refresh.
+    public func animateToThreshold() { pull.settle(at: 1) }
+
+    /// Sends the indicator out of sight.
+    public func animateToHidden() { pull.settle(at: 0) }
+
+    /// Puts the indicator somewhere at once.
+    public func snap(to fraction: Double) { pull.snap(to: fraction) }
 }
 
 /// `PullToRefreshDefaults`.
@@ -59,6 +104,7 @@ public extension View {
     /// - Parameters:
     ///   - isRefreshing: whether a refresh is under way.
     ///   - isEnabled: whether the content can be pulled.
+    ///   - position: where the indicator is, for you to read outside it, or to move.
     ///   - threshold: how far the indicator comes down before letting go refreshes.
     ///   - animation: what moves the indicator once the finger has let go.
     ///   - accessibilityLabel: what the refresh is called for someone who cannot pull. VoiceOver
@@ -67,14 +113,15 @@ public extension View {
     func expressivePullToRefresh(
         isRefreshing: Bool,
         isEnabled: Bool = true,
+        position: ExpressivePullToRefreshPosition? = nil,
         threshold: CGFloat = ExpressivePullToRefreshDefaults.threshold,
         animation: Animation = ExpressivePullToRefreshDefaults.animation,
         accessibilityLabel: LocalizedStringKey = "Refresh",
         onRefresh: @escaping () -> Void
     ) -> some View {
         expressivePullToRefresh(
-            isRefreshing: isRefreshing, isEnabled: isEnabled, threshold: threshold, animation: animation,
-            accessibilityLabel: accessibilityLabel, onRefresh: onRefresh
+            isRefreshing: isRefreshing, isEnabled: isEnabled, position: position, threshold: threshold,
+            animation: animation, accessibilityLabel: accessibilityLabel, onRefresh: onRefresh
         ) { state in
             ExpressivePullToRefreshIndicator(state)
         }
@@ -99,6 +146,7 @@ public extension View {
     func expressivePullToRefresh<Indicator: View>(
         isRefreshing: Bool,
         isEnabled: Bool = true,
+        position: ExpressivePullToRefreshPosition? = nil,
         threshold: CGFloat = ExpressivePullToRefreshDefaults.threshold,
         alignment: Alignment = .top,
         animation: Animation = ExpressivePullToRefreshDefaults.animation,
@@ -107,8 +155,8 @@ public extension View {
         @ViewBuilder indicator: @escaping (ExpressivePullToRefreshState) -> Indicator
     ) -> some View {
         modifier(PullToRefreshModifier(
-            isRefreshing: isRefreshing, isEnabled: isEnabled, threshold: threshold, alignment: alignment,
-            animation: animation, accessibilityLabel: accessibilityLabel, onRefresh: onRefresh,
+            isRefreshing: isRefreshing, isEnabled: isEnabled, position: position, threshold: threshold,
+            alignment: alignment, animation: animation, accessibilityLabel: accessibilityLabel, onRefresh: onRefresh,
             indicator: indicator
         ))
     }
@@ -123,13 +171,14 @@ public extension View {
     /// SwiftUI's `refreshable` with Material's indicator.
     func expressivePullToRefresh(
         isEnabled: Bool = true,
+        position: ExpressivePullToRefreshPosition? = nil,
         threshold: CGFloat = ExpressivePullToRefreshDefaults.threshold,
         animation: Animation = ExpressivePullToRefreshDefaults.animation,
         accessibilityLabel: LocalizedStringKey = "Refresh",
         action: @escaping @MainActor () async -> Void
     ) -> some View {
         expressivePullToRefresh(
-            isEnabled: isEnabled, threshold: threshold, animation: animation,
+            isEnabled: isEnabled, position: position, threshold: threshold, animation: animation,
             accessibilityLabel: accessibilityLabel, action: action
         ) { state in
             ExpressivePullToRefreshIndicator(state)
@@ -139,6 +188,7 @@ public extension View {
     /// Refreshes for as long as `action` runs, drawing an indicator of your own.
     func expressivePullToRefresh<Indicator: View>(
         isEnabled: Bool = true,
+        position: ExpressivePullToRefreshPosition? = nil,
         threshold: CGFloat = ExpressivePullToRefreshDefaults.threshold,
         alignment: Alignment = .top,
         animation: Animation = ExpressivePullToRefreshDefaults.animation,
@@ -147,8 +197,8 @@ public extension View {
         @ViewBuilder indicator: @escaping (ExpressivePullToRefreshState) -> Indicator
     ) -> some View {
         modifier(AsyncPullToRefreshModifier(
-            isEnabled: isEnabled, threshold: threshold, alignment: alignment, animation: animation,
-            accessibilityLabel: accessibilityLabel, action: action, indicator: indicator
+            isEnabled: isEnabled, position: position, threshold: threshold, alignment: alignment,
+            animation: animation, accessibilityLabel: accessibilityLabel, action: action, indicator: indicator
         ))
     }
 }
@@ -157,6 +207,7 @@ public extension View {
 
 private struct AsyncPullToRefreshModifier<Indicator: View>: ViewModifier {
     let isEnabled: Bool
+    let position: ExpressivePullToRefreshPosition?
     let threshold: CGFloat
     let alignment: Alignment
     let animation: Animation
@@ -168,8 +219,8 @@ private struct AsyncPullToRefreshModifier<Indicator: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content.modifier(PullToRefreshModifier(
-            isRefreshing: isRefreshing, isEnabled: isEnabled, threshold: threshold, alignment: alignment,
-            animation: animation, accessibilityLabel: accessibilityLabel, onRefresh: refresh,
+            isRefreshing: isRefreshing, isEnabled: isEnabled, position: position, threshold: threshold,
+            alignment: alignment, animation: animation, accessibilityLabel: accessibilityLabel, onRefresh: refresh,
             indicator: indicator
         ))
     }
@@ -187,6 +238,7 @@ private struct AsyncPullToRefreshModifier<Indicator: View>: ViewModifier {
 private struct PullToRefreshModifier<Indicator: View>: ViewModifier {
     let isRefreshing: Bool
     let isEnabled: Bool
+    let position: ExpressivePullToRefreshPosition?
     let threshold: CGFloat
     let alignment: Alignment
     let animation: Animation
@@ -194,25 +246,29 @@ private struct PullToRefreshModifier<Indicator: View>: ViewModifier {
     let onRefresh: () -> Void
     let indicator: (ExpressivePullToRefreshState) -> Indicator
 
-    @StateObject private var pull: ExpressivePull
+    @StateObject private var ownPull: ExpressivePull
+
+    private var pull: ExpressivePull { position?.pull ?? ownPull }
 
     init(
-        isRefreshing: Bool, isEnabled: Bool, threshold: CGFloat, alignment: Alignment, animation: Animation,
-        accessibilityLabel: LocalizedStringKey, onRefresh: @escaping () -> Void,
-        indicator: @escaping (ExpressivePullToRefreshState) -> Indicator
+        isRefreshing: Bool, isEnabled: Bool, position: ExpressivePullToRefreshPosition?, threshold: CGFloat,
+        alignment: Alignment, animation: Animation, accessibilityLabel: LocalizedStringKey,
+        onRefresh: @escaping () -> Void, indicator: @escaping (ExpressivePullToRefreshState) -> Indicator
     ) {
         self.isRefreshing = isRefreshing
         self.isEnabled = isEnabled
+        self.position = position
         self.threshold = threshold
         self.alignment = alignment
         self.animation = animation
         self.accessibilityLabel = accessibilityLabel
         self.onRefresh = onRefresh
         self.indicator = indicator
-        _pull = StateObject(wrappedValue: ExpressivePull(isRefreshing: isRefreshing))
+        _ownPull = StateObject(wrappedValue: ExpressivePull(isRefreshing: isRefreshing))
     }
 
     func body(content: Content) -> some View {
+        let pull = pull
         pull.isEnabled = isEnabled
         pull.threshold = threshold
         pull.animation = animation
@@ -221,7 +277,7 @@ private struct PullToRefreshModifier<Indicator: View>: ViewModifier {
         return content
             .overlay {
                 #if canImport(UIKit)
-                ExpressiveOnScreen { PullGesture(pull: pull) }
+                ExpressiveOnScreen { PullGesture(pull: pull).id(ObjectIdentifier(pull)) }
                 #endif
             }
             .overlay(alignment: alignment) {
@@ -242,6 +298,7 @@ private struct PullToRefreshModifier<Indicator: View>: ViewModifier {
                 }
             }
             .onChange(of: isRefreshing) { pull.refreshingChanged(to: $0) }
+            .onAppear { pull.appeared(isRefreshing: isRefreshing) }
     }
 
     /// Redraws the indicator with the pull, and only the indicator.
@@ -293,6 +350,10 @@ final class ExpressivePull: ObservableObject {
 
     /// Where the indicator is, or is on its way to, in thresholds.
     @Published private(set) var fraction: Double
+    /// `Animatable.isRunning`.
+    @Published private(set) var isAnimating = false
+    /// Which of the animations is the last one, as the end of an earlier one says nothing.
+    private var animations = 0
     private(set) var isRefreshing: Bool
     /// How far the finger has pulled, in points.
     private(set) var distance: CGFloat = 0
@@ -320,6 +381,10 @@ final class ExpressivePull: ObservableObject {
         let used = pulled - distance
         distance = pulled
         fraction = Self.fraction(forPull: distance, threshold: threshold)
+        if isAnimating {
+            animations += 1
+            isAnimating = false
+        }
         return used
     }
 
@@ -348,9 +413,43 @@ final class ExpressivePull: ObservableObject {
         settle(at: isRefreshing ? 1 : 0)
     }
 
-    private func settle(at fraction: Double) {
+    /// `onAttach`: the indicator starts out at rest, wherever a position from outside was left.
+    func appeared(isRefreshing: Bool) {
+        self.isRefreshing = isRefreshing
+        guard distance == 0, !isAnimating, fraction != (isRefreshing ? 1 : 0) else { return }
+        snap(to: isRefreshing ? 1 : 0)
+    }
+
+    func snap(to fraction: Double) {
+        guard fraction.isFinite else { return }
+        animations += 1
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            self.fraction = max(0, fraction)
+            isAnimating = false
+        }
+    }
+
+    func settle(at fraction: Double) {
         settledAt = now() + Self.settling
-        withAnimation(animation) { self.fraction = fraction }
+        animations += 1
+        let animation = animations
+        // Both in one transaction. The indicator is drawn again for either, and would otherwise jump.
+        let change = {
+            self.fraction = fraction
+            self.isAnimating = true
+        }
+        let end = { [weak self] in
+            guard let self, animations == animation else { return }
+            isAnimating = false
+        }
+        if #available(iOS 17.0, macOS 14.0, *) {
+            withAnimation(self.animation, completionCriteria: .logicallyComplete, change, completion: end)
+        } else {
+            withAnimation(self.animation, change)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.settling) { MainActor.assumeIsolated(end) }
+        }
     }
 
     /// `calculateVerticalOffset`, in thresholds: up to the threshold the indicator follows the

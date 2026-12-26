@@ -132,6 +132,112 @@ final class ExpressivePullToRefreshTests: XCTestCase {
         XCTAssertEqual(pull.fraction, 1)
     }
 
+    // MARK: - From outside
+
+    func testAPositionIsReadAndMovedFromOutside() {
+        let position = ExpressivePullToRefreshPosition()
+        var changes = 0
+        let watching = position.objectWillChange.sink { changes += 1 }
+        defer { watching.cancel() }
+
+        position.pull.drag(by: 80)
+        XCTAssertEqual(position.distanceFraction, 0.5)
+        XCTAssertEqual(changes, 1)
+
+        position.animateToThreshold()
+        XCTAssertEqual(position.distanceFraction, 1)
+        XCTAssertGreaterThan(changes, 1)
+
+        position.snap(to: 0.4)
+        XCTAssertEqual(position.distanceFraction, 0.4)
+        XCTAssertFalse(position.isAnimating)
+        position.snap(to: .nan)
+        XCTAssertEqual(position.distanceFraction, 0.4)
+        position.snap(to: -1)
+        XCTAssertEqual(position.distanceFraction, 0)
+
+        position.snap(to: 1.5)
+        position.animateToHidden()
+        XCTAssertEqual(position.distanceFraction, 0)
+    }
+
+    #if os(macOS)
+    private final class Page: ObservableObject {
+        @Published var isRefreshing: Bool
+        init(isRefreshing: Bool) { self.isRefreshing = isRefreshing }
+    }
+
+    /// A page that is pushed down by the pull, and an indicator that comes down beside it.
+    private struct Pushed: View {
+        @ObservedObject var page: Page
+        @ObservedObject var position: ExpressivePullToRefreshPosition
+
+        var body: some View {
+            Color.white
+                .expressivePullToRefresh(
+                    isRefreshing: page.isRefreshing, position: position, animation: .linear(duration: 1), onRefresh: {}
+                ) { state in
+                    Color.black.frame(width: 10, height: 10).offset(y: state.distanceFraction * 80)
+                }
+                .overlay(alignment: .topLeading) {
+                    Color.black.frame(width: 10, height: 10).offset(y: position.distanceFraction * 80)
+                }
+                .ignoresSafeArea()
+        }
+    }
+
+    private func show(_ page: Page, _ position: ExpressivePullToRefreshPosition) -> NSWindow {
+        offscreenWindow(Pushed(page: page, position: position), size: CGSize(width: 200, height: 200))
+    }
+
+    /// How far down the black square is that is under `x`.
+    private func drop(at x: CGFloat, in window: NSWindow) throws -> CGFloat {
+        let ys = try stride(from: CGFloat(0), to: 200, by: 1).filter { y in
+            try colour(at: CGRect(x: x, y: y + 0.5, width: 0, height: 0), in: window).redComponent < 0.5
+        }
+        return try XCTUnwrap(ys.first)
+    }
+
+    /// Whatever is worked out from the position moves in the animation that moves the indicator.
+    func testThePageMovesWithTheIndicator() throws {
+        let page = Page(isRefreshing: false), position = ExpressivePullToRefreshPosition()
+        let window = show(page, position)
+        defer { window.close() }
+        XCTAssertEqual(position.distanceFraction, 0)
+        XCTAssertEqual(try drop(at: 5, in: window), 0)
+
+        for start in [{ position.animateToThreshold() }, { page.isRefreshing = true }] {
+            start()
+            settle(0.3)
+            XCTAssertTrue(position.isAnimating)
+            XCTAssertEqual(position.distanceFraction, 1, "it is where the indicator is going")
+            let page = try drop(at: 5, in: window), indicator = try drop(at: 100, in: window)
+            XCTAssertGreaterThan(page, 5)
+            XCTAssertLessThan(page, 75)
+            XCTAssertEqual(page, indicator, accuracy: 15)
+            for _ in 0..<100 where position.isAnimating { settle(0.05) }
+            XCTAssertFalse(position.isAnimating)
+            XCTAssertEqual(try drop(at: 5, in: window), 80, accuracy: 1)
+            XCTAssertEqual(try drop(at: 100, in: window), 80, accuracy: 1)
+            position.snap(to: 0)
+            settle(0.1)
+            XCTAssertEqual(try drop(at: 5, in: window), 0, "it is put there at once")
+        }
+    }
+
+    /// `onAttach` puts the indicator where it belongs, with no animation.
+    func testAPositionFromOutsideStartsAtTheThresholdDuringARefresh() {
+        let page = Page(isRefreshing: true), position = ExpressivePullToRefreshPosition()
+        let window = show(page, position)
+        defer { window.close() }
+        XCTAssertEqual(position.distanceFraction, 1)
+        XCTAssertFalse(position.isAnimating)
+        page.isRefreshing = false
+        for _ in 0..<100 where position.distanceFraction > 0 || position.isAnimating { settle(0.05) }
+        XCTAssertEqual(position.distanceFraction, 0)
+    }
+    #endif
+
     // MARK: - The arrow
 
     func testTheArrowWindsUpOnlyAfterTwoFifthsOfThePull() {

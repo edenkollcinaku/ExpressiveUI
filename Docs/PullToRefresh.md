@@ -80,11 +80,35 @@ And it does not have to come down at all. This one fills a bar along the top edg
 }
 ```
 
+### From the page around it
+
+What is outside the indicator reads the pull from an `ExpressivePullToRefreshPosition`, which is Compose's
+`rememberPullToRefreshState`:
+
+```swift
+@StateObject private var position = ExpressivePullToRefreshPosition()
+
+List(messages) { MessageRow(message: $0) }
+    .offset(y: position.distanceFraction * 80)
+    .expressivePullToRefresh(position: position) { await load() }
+```
+
+The offset is on the list and not on the whole, which has the indicator in it: that would come down twice
+as far.
+
+`distanceFraction` is the same number the indicator is given. When the finger lets go it changes in an
+animation, so an offset, a size or an opacity worked out from it goes along with the indicator, and
+`isAnimating` is true until they are there.
+
+It moves the indicator too: `animateToThreshold()`, `animateToHidden()` and `snap(to:)`. None of them
+begins a refresh. Nothing can be pulled while the indicator is on its way, and after that a finger takes
+over from where it is.
+
 ## The pull
 
 | | Value | Parameter |
 | --- | --- | --- |
-| `PositionalThreshold` | 80 | `threshold` |
+| `PositionalThreshold` | 80, `ExpressivePullToRefreshDefaults.threshold` | `threshold` |
 | `DragMultiplier` | 0.5 | |
 | Furthest | twice the threshold | |
 
@@ -102,8 +126,8 @@ back.
 ## Motion
 
 Once the finger lets go the indicator moves on Compose's default spring: stiffness 1500, no bounce.
-Pass an `animation` for another. The arrow and the spinner cross-fade, and the arrow darkens at the
-threshold, on `defaultEffects`.
+It is `ExpressivePullToRefreshDefaults.animation`; pass an `animation` for another. The arrow and the
+spinner cross-fade, and the arrow darkens at the threshold, on `defaultEffects`.
 
 There is no haptic, because Android has none.
 
