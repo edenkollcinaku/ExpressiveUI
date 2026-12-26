@@ -123,6 +123,11 @@ Derived from CubicBezierEasing in androidx.compose.animation.core:
 
     Sources/ExpressiveUI/Components/Progress/ExpressiveCubicBezier.swift
 
+Derived from Material Components for Android (com.google.android.material.transition, 1.10.0):
+
+    Sources/ExpressiveUI/Transitions/ExpressiveContainerTransformGeometry.swift
+    Sources/ExpressiveUI/Transitions/ExpressiveTransitionFrame.swift
+
 Elsewhere in the library the measurements, durations, easing curves and colour roles are
 taken from the published Material 3 design tokens. Those are used as the specification
 states them rather than copied as code.

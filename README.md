@@ -111,6 +111,8 @@ ContentView()
 | Progress indicator, circular | `ExpressiveCircularProgressIndicator`, `ExpressiveCircularWavyProgressIndicator` | [Docs/CircularProgressIndicator.md](Docs/CircularProgressIndicator.md) |
 | Pull to refresh | `.expressivePullToRefresh` | [Docs/PullToRefresh.md](Docs/PullToRefresh.md) |
 | Scrollbar | `.expressiveScrollbar()` | [Docs/Scrollbar.md](Docs/Scrollbar.md) |
+| Transitions | `.expressiveContainerTransform`, `ExpressiveSharedAxis`, `ExpressiveFadeThrough` | [Docs/Transitions.md](Docs/Transitions.md) |
+| Skeleton | `.expressiveSkeleton` | [Docs/Skeleton.md](Docs/Skeleton.md) |
 
 ![All thirty-five Material shapes](Docs/Images/shapes-overview.png)
 
@@ -134,7 +136,7 @@ ContentView()
 
 ![Sliders at four values, stepped, and a range, light and dark](Docs/Images/slider-overview.png)
 
-More land progressively — dialog, navigation rail, and container transform are queued, roughly in that order. `ExpressiveColors` gains roles as they arrive; additions are minor versions and
+More land progressively — the navigation rail and the adaptive layouts are queued, roughly in that order. `ExpressiveColors` gains roles as they arrive; additions are minor versions and
 existing initialiser calls keep compiling.
 
 ## Status
