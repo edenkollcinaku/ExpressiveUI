@@ -34,3 +34,48 @@ struct ExpressivePressStyle<Body: View>: ButtonStyle {
         draw(configuration.label, configuration.isPressed)
     }
 }
+
+// MARK: - Moving as one
+
+extension View {
+    /// Keeps the animations inside a control from being the ones that move it.
+    ///
+    /// SwiftUI leaves it to each shape to animate its way to a new place, with whatever animation that
+    /// shape has. When a list opens in the same `withAnimation` as a control in it is switched, a part
+    /// that changes colour at once would also be at its new place at once, ahead of its row. There is
+    /// nothing to be done about it before iOS 17 and macOS 14.
+    @ViewBuilder
+    func expressiveMovesAsOne() -> some View {
+        if #available(iOS 17.0, macOS 14.0, *) {
+            ExpressiveAsMeasured { self }.geometryGroup()
+        } else {
+            self
+        }
+    }
+}
+
+/// Lays its content out in the size it was measured at. A geometry group rounds that to pixels, and a
+/// label that loses a fraction of a point on the way ends in an ellipsis.
+private struct ExpressiveAsMeasured: Layout {
+    struct Answer {
+        let proposal: ProposedViewSize
+        let size: CGSize
+    }
+
+    func makeCache(subviews: Subviews) -> [Answer] { [] }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [Answer]) -> CGSize {
+        let size = subviews.first?.sizeThatFits(proposal) ?? .zero
+        cache.removeAll { $0.proposal == proposal }
+        cache.append(Answer(proposal: proposal, size: size))
+        return size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [Answer]) {
+        // The latest answer that comes to these bounds, but for the rounding.
+        let measured = cache.last {
+            abs($0.size.width - bounds.width) < 1 && abs($0.size.height - bounds.height) < 1
+        }
+        subviews.first?.place(at: bounds.origin, proposal: measured?.proposal ?? ProposedViewSize(bounds.size))
+    }
+}
