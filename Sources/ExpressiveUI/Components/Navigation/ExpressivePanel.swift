@@ -129,7 +129,7 @@ struct ExpressivePanel<Panel: View>: View {
 }
 
 /// Compose does not place a closed drawer at all, so that nothing in it can be reached.
-private struct ExpressivePanelVisibility: ViewModifier {
+struct ExpressivePanelVisibility: ViewModifier {
     @ObservedObject var position: ExpressiveDraggedPosition
     let width: CGFloat
 
@@ -192,7 +192,7 @@ struct ExpressivePanelShape: Shape {
     var layoutDirectionBehavior: LayoutDirectionBehavior { .mirrors }
 }
 
-private struct ExpressivePanelWidthKey: PreferenceKey {
+struct ExpressivePanelWidthKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

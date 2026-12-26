@@ -94,6 +94,8 @@ ContentView()
 | Menu | `ExpressiveMenu` | [Docs/Menu.md](Docs/Menu.md) |
 | Dropdown menu | `ExpressiveDropdownMenu` | [Docs/DropdownMenu.md](Docs/DropdownMenu.md) |
 | Navigation bar | `ExpressiveNavigationBar` | [Docs/NavigationBar.md](Docs/NavigationBar.md) |
+| Short navigation bar | `ExpressiveShortNavigationBar` | [Docs/ShortNavigationBar.md](Docs/ShortNavigationBar.md) |
+| Navigation rail | `ExpressiveNavigationRail`, `ExpressiveWideNavigationRail`, `ExpressiveModalWideNavigationRail` | [Docs/NavigationRail.md](Docs/NavigationRail.md) |
 | Navigation drawer | `ExpressiveModalNavigationDrawer`, `ExpressiveDismissibleNavigationDrawer`, `ExpressivePermanentNavigationDrawer` | [Docs/NavigationDrawer.md](Docs/NavigationDrawer.md) |
 | Tabs | `ExpressiveTabRow`, `ExpressiveTab` | [Docs/Tabs.md](Docs/Tabs.md) |
 | Search | `ExpressiveSearchBar` | [Docs/Search.md](Docs/Search.md) |
@@ -136,7 +138,7 @@ ContentView()
 
 ![Sliders at four values, stepped, and a range, light and dark](Docs/Images/slider-overview.png)
 
-More land progressively — the navigation rail and the adaptive layouts are queued, roughly in that order. `ExpressiveColors` gains roles as they arrive; additions are minor versions and
+More land progressively — the date and time pickers and the adaptive layouts are queued, roughly in that order. `ExpressiveColors` gains roles as they arrive; additions are minor versions and
 existing initialiser calls keep compiling.
 
 ## Status
