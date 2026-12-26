@@ -41,14 +41,18 @@ stands on (androidx.compose.foundation, androidx.compose.animation, android.widg
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselParallax.swift
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselState.swift
 
-Derived from androidx.compose.material3 (Badge, Card, Checkbox, Chip, HorizontalCenterOptically,
-Menu, OutlinedTextField, RadioButton, Slider, Switch, TextFieldDefaults, pulltorefresh,
+Derived from androidx.compose.material3 (Badge, Card, Checkbox, Chip, FloatingActionButton,
+FloatingActionButtonMenu, HorizontalCenterOptically, Menu, OutlinedTextField, RadioButton, Slider, Switch, TextFieldDefaults, pulltorefresh,
 internal.CircularWavyProgressModifiers, internal.Elevation, internal.LinearWavyProgressModifiers,
 internal.MenuPosition, internal.TextFieldImpl):
 
     Sources/ExpressiveUI/Components/Badge/ExpressiveBadge.swift (placement)
     Sources/ExpressiveUI/Components/Buttons/ExpressiveOpticalCentring.swift
     Sources/ExpressiveUI/Components/Chip/ExpressiveChipLayout.swift
+    Sources/ExpressiveUI/Components/FAB/ExpressiveExtendedFAB.swift
+    Sources/ExpressiveUI/Components/FAB/ExpressiveFABMenu.swift
+    Sources/ExpressiveUI/Components/FAB/ExpressiveFABVisibility.swift
+    Sources/ExpressiveUI/Components/FAB/ExpressiveToggleFAB.swift
     Sources/ExpressiveUI/Components/Menu/ExpressiveMenuAnchorPosition.swift
     Sources/ExpressiveUI/Components/Progress/ExpressiveCircularWave.swift
     Sources/ExpressiveUI/Components/Progress/ExpressiveLinearWave.swift

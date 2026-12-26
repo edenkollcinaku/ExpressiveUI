@@ -83,6 +83,8 @@ ContentView()
 | Switch | `.toggleStyle(.expressive)` | [Docs/Switch.md](Docs/Switch.md) |
 | Checkbox | `.toggleStyle(.expressiveCheckbox)`, `ExpressiveTriStateCheckbox` | [Docs/Checkbox.md](Docs/Checkbox.md) |
 | Radio button | `ExpressiveRadioGroup`, `ExpressiveRadioButton` | [Docs/RadioButton.md](Docs/RadioButton.md) |
+| FAB | `.buttonStyle(.expressiveFAB)`, `ExpressiveToggleFAB` | [Docs/FAB.md](Docs/FAB.md) |
+| Extended FAB | `.buttonStyle(.expressiveExtendedFAB)` | [Docs/ExtendedFAB.md](Docs/ExtendedFAB.md) |
 | FAB menu | `ExpressiveFABMenu` | [Docs/FABMenu.md](Docs/FABMenu.md) |
 | Button group | `ExpressiveButtonGroup`, `ExpressiveConnectedButtonGroup` | [Docs/ButtonGroup.md](Docs/ButtonGroup.md) |
 | Segmented buttons | `ExpressiveSegmentedButtons` | [Docs/SegmentedButtons.md](Docs/SegmentedButtons.md) |
