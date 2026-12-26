@@ -41,11 +41,13 @@ stands on (androidx.compose.foundation, androidx.compose.animation, android.widg
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselParallax.swift
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselState.swift
 
-Derived from androidx.compose.material3 (HorizontalCenterOptically, Menu, internal.MenuPosition,
-Checkbox, RadioButton, Switch, pulltorefresh, internal.LinearWavyProgressModifiers,
-internal.CircularWavyProgressModifiers):
+Derived from androidx.compose.material3 (Badge, Card, Checkbox, Chip, HorizontalCenterOptically,
+Menu, RadioButton, Switch, pulltorefresh, internal.CircularWavyProgressModifiers,
+internal.Elevation, internal.LinearWavyProgressModifiers, internal.MenuPosition):
 
+    Sources/ExpressiveUI/Components/Badge/ExpressiveBadge.swift (placement)
     Sources/ExpressiveUI/Components/Buttons/ExpressiveOpticalCentring.swift
+    Sources/ExpressiveUI/Components/Chip/ExpressiveChipLayout.swift
     Sources/ExpressiveUI/Components/Menu/ExpressiveMenuAnchorPosition.swift
     Sources/ExpressiveUI/Components/Progress/ExpressiveCircularWave.swift
     Sources/ExpressiveUI/Components/Progress/ExpressiveLinearWave.swift
@@ -54,6 +56,7 @@ internal.CircularWavyProgressModifiers):
     Sources/ExpressiveUI/Components/Selection/ExpressiveCheckbox.swift
     Sources/ExpressiveUI/Components/Selection/ExpressiveRadioButton.swift
     Sources/ExpressiveUI/Components/Switch/ExpressiveSwitch.swift (thumb placement and colours)
+    Sources/ExpressiveUI/Theme/ExpressiveSurface.swift (elevation per state and its timing)
 
 Derived from androidx.graphics.shapes:
 

@@ -74,6 +74,10 @@ ContentView()
 | Toggle button | `.toggleStyle(.expressiveButton)` | [Docs/ToggleButton.md](Docs/ToggleButton.md) |
 | Icon button | `.buttonStyle(.expressiveIcon)` | [Docs/IconButton.md](Docs/IconButton.md) |
 | Icon toggle button | `.toggleStyle(.expressiveIcon)` | [Docs/IconButton.md](Docs/IconButton.md#icon-toggle-buttons) |
+| Card | `ExpressiveCard` | [Docs/Card.md](Docs/Card.md) |
+| Divider | `ExpressiveDivider` | [Docs/Divider.md](Docs/Divider.md) |
+| Badge | `.expressiveBadge(_:)` | [Docs/Badge.md](Docs/Badge.md) |
+| Chips | `ExpressiveAssistChip`, `ExpressiveFilterChip`, `ExpressiveInputChip`, `ExpressiveSuggestionChip` | [Docs/Chip.md](Docs/Chip.md) |
 | Carousel | `ExpressiveCarousel` | [Docs/Carousel.md](Docs/Carousel.md) |
 | Shapes | `ExpressiveMaterialShapes`, `ExpressiveRoundedPolygon`, `ExpressiveMorph` | [Docs/Shapes.md](Docs/Shapes.md) |
 | Switch | `.toggleStyle(.expressive)` | [Docs/Switch.md](Docs/Switch.md) |
