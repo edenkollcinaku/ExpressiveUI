@@ -57,6 +57,8 @@ struct ExpressiveTextFieldDecoration<
     private let isError: Bool
     private let errorMessage: LocalizedStringResource
     private let lineLimits: ExpressiveTextFieldLineLimits
+    private let spokenName: Text?
+    private let spokenHint: Text?
     private let field: Field
     private let label: Label
     private let placeholder: Placeholder
@@ -76,6 +78,9 @@ struct ExpressiveTextFieldDecoration<
 
     @Namespace private var namespace
 
+    /// - Parameters:
+    ///   - spokenName: What VoiceOver calls a field with neither a label nor a placeholder.
+    ///   - spokenHint: Read after the supporting text, and not drawn.
     init(
         appearance: ExpressiveTextFieldAppearance = ExpressiveTextFieldAppearance(),
         isEmpty: Bool,
@@ -83,6 +88,8 @@ struct ExpressiveTextFieldDecoration<
         isError: Bool = false,
         errorMessage: LocalizedStringResource = "Invalid input",
         lineLimits: ExpressiveTextFieldLineLimits = .singleLine,
+        spokenName: Text? = nil,
+        spokenHint: Text? = nil,
         @ViewBuilder field: () -> Field,
         @ViewBuilder label: () -> Label = { EmptyView() },
         @ViewBuilder placeholder: () -> Placeholder = { EmptyView() },
@@ -98,6 +105,8 @@ struct ExpressiveTextFieldDecoration<
         self.isError = isError
         self.errorMessage = errorMessage
         self.lineLimits = lineLimits
+        self.spokenName = spokenName
+        self.spokenHint = spokenHint
         self.field = field()
         self.label = label()
         self.placeholder = placeholder()
@@ -307,10 +316,10 @@ struct ExpressiveTextFieldDecoration<
         return ExpressiveTextFieldSemantics(
             label: isNamedByItsLabel ? label : nil,
             name: [
-                isNamedByItsLabel ? nil : hasLabel ? expressiveText(in: label) : placeholder,
+                isNamedByItsLabel ? nil : hasLabel ? expressiveText(in: label) : placeholder ?? spokenName,
                 expressiveText(in: prefix), expressiveText(in: suffix), isError ? Text(errorMessage) : nil,
             ],
-            hint: [expressiveText(in: supportingText), isPlaceholderSeen ? placeholder : nil],
+            hint: [expressiveText(in: supportingText), isPlaceholderSeen ? placeholder : nil, spokenHint],
             namespace: namespace
         )
     }
