@@ -66,6 +66,8 @@ public struct ExpressiveCornerShape: InsettableShape, Equatable {
     public var bottomLeading: ExpressiveCorner
     public var bottomTrailing: ExpressiveCorner
     private var inset: CGFloat = 0
+    /// The most any corner is rounded, however large the shape. For a full corner with text inside it.
+    var maximumRadius: CGFloat = .infinity
 
     /// The same corner four times.
     public init(_ corner: ExpressiveCorner) {
@@ -135,8 +137,8 @@ public struct ExpressiveCornerShape: InsettableShape, Equatable {
         let side = max(min(size.width, size.height), 0)
 
         func fit(_ top: ExpressiveCorner, _ bottom: ExpressiveCorner) -> (CGFloat, CGFloat) {
-            let top = top.radius(minimumSide: side)
-            let bottom = bottom.radius(minimumSide: side)
+            let top = min(top.radius(minimumSide: side), maximumRadius)
+            let bottom = min(bottom.radius(minimumSide: side), maximumRadius)
             guard top + bottom > side, top + bottom > 0 else { return (top, bottom) }
             let scale = side / (top + bottom)
             return (top * scale, bottom * scale)
