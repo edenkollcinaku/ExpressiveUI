@@ -11,7 +11,9 @@ colour roles, and different motion for the same idea — a Material switch is no
 `Toggle`. ExpressiveUI implements those controls properly, one at a time, with each measurement
 traced back to the token it comes from rather than eyeballed from a screenshot.
 
-Extracted from a shipping app, so every component here is one that survived real use.
+It began in a shipping app. The components that came after it are compared side by side with Compose's
+own where there is one: their size, their colours and how they move. The adaptive layouts are not yet.
+They follow a description of Compose's.
 
 > Not affiliated with or endorsed by Google. "Material Design" is Google's trademark; this is an
 > independent SwiftUI implementation of the publicly documented specification.
@@ -149,8 +151,8 @@ ContentView()
 
 ![Sliders at four values, stepped, and a range, light and dark](Docs/Images/slider-overview.png)
 
-More land progressively — the date pickers are next. `ExpressiveColors` gains roles as they arrive; additions are minor versions and
-existing initialiser calls keep compiling.
+`ExpressiveColors` gains roles as they arrive; additions are minor versions and existing initialiser
+calls keep compiling.
 
 ## Status
 
@@ -161,8 +163,8 @@ existing initialiser calls keep compiling.
 
 MIT for the Swift implementation. See [LICENSE](LICENSE).
 
-The carousel's keyline maths and the shape builder are ports of Google's own implementations,
-which are Apache-2.0. [NOTICE](NOTICE) names the files and carries the
+Many of the components are ports of Google's own from Jetpack Compose, which are Apache-2.0, down to the
+carousel's keyline maths and the shape builder. [NOTICE](NOTICE) names the files and carries the
 attribution that licence asks for, and [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) is a copy of the
 licence itself. Everywhere else the numbers come from the published design tokens, which are used
 as specified rather than copied as code.
