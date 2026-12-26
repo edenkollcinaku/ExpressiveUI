@@ -85,6 +85,26 @@ func pressWithVoiceOver<Content: View>(_ name: String, in content: Content) -> B
     return isPressed
 }
 
+/// The labels and values a screen reader finds in `window`, in its order.
+@MainActor
+func accessibleWords(in window: NSWindow) -> [String] {
+    // SwiftUI only makes the elements once something says that an assistive technology is looking.
+    NSApplication.shared.perform(
+        NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true, with: "AXEnhancedUserInterface"
+    )
+    settle(0.2)
+    func read(_ selector: String, of element: NSObject) -> Any? {
+        let selector = NSSelectorFromString(selector)
+        return element.responds(to: selector) ? element.perform(selector)?.takeUnretainedValue() : nil
+    }
+    func words(of element: NSObject) -> [String] {
+        let own = ["accessibilityLabel", "accessibilityValue"].compactMap { read($0, of: element) as? String }
+        let children = read("accessibilityChildren", of: element) as? [NSObject] ?? []
+        return own.filter { !$0.isEmpty } + children.flatMap(words)
+    }
+    return window.contentView.map(words) ?? []
+}
+
 /// Lays `content` out in a space of `size` and gives back the frames it logged.
 @MainActor
 func layOut<Content: View>(
