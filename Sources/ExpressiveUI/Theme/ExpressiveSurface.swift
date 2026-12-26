@@ -148,7 +148,7 @@ private struct ExpressiveSurfaceModifier: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        layered(content.foregroundStyle(paint.content))
+        layered(content.expressiveContentColor(paint.content))
             .overlay {
                 if !paint.outline.isEmpty {
                     ZStack {
