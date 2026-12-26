@@ -43,10 +43,10 @@ stands on (androidx.compose.foundation, androidx.compose.animation, android.widg
 
 Derived from androidx.compose.material3 (AlertDialog, Badge, Card, Checkbox, Chip,
 FloatingActionButton, FloatingActionButtonMenu, HorizontalCenterOptically, Menu,
-OutlinedTextField, RadioButton, Slider, Snackbar, SnackbarHost, Switch, TextFieldDefaults,
-Tooltip, pulltorefresh, internal.BasicTooltip, internal.CircularWavyProgressModifiers,
-internal.Elevation, internal.LinearWavyProgressModifiers, internal.MenuPosition,
-internal.TextFieldImpl):
+OutlinedTextField, RadioButton, ScrollField, Scrollbar, Slider, Snackbar, SnackbarHost, Switch,
+Tab, TabRow, TextFieldDefaults, Tooltip, pulltorefresh, internal.BasicTooltip,
+internal.CircularWavyProgressModifiers, internal.Elevation,
+internal.LinearWavyProgressModifiers, internal.MenuPosition, internal.TextFieldImpl):
 
     Sources/ExpressiveUI/Components/Badge/ExpressiveBadge.swift (placement)
     Sources/ExpressiveUI/Components/Buttons/ExpressiveOpticalCentring.swift
@@ -62,6 +62,8 @@ internal.TextFieldImpl):
     Sources/ExpressiveUI/Components/Progress/ExpressiveLinearWave.swift
     Sources/ExpressiveUI/Components/PullToRefresh/ExpressivePullToRefresh.swift
     Sources/ExpressiveUI/Components/PullToRefresh/ExpressivePullToRefreshIndicator.swift
+    Sources/ExpressiveUI/Components/ScrollField/ExpressiveScrollField.swift
+    Sources/ExpressiveUI/Components/Scrollbar/ExpressiveScrollbar.swift
     Sources/ExpressiveUI/Components/Selection/ExpressiveCheckbox.swift
     Sources/ExpressiveUI/Components/Selection/ExpressiveRadioButton.swift
     Sources/ExpressiveUI/Components/Slider/ExpressiveSliderGeometry.swift
@@ -70,6 +72,7 @@ internal.TextFieldImpl):
     Sources/ExpressiveUI/Components/Snackbar/ExpressiveSnackbar.swift
     Sources/ExpressiveUI/Components/Snackbar/ExpressiveSnackbarHost.swift
     Sources/ExpressiveUI/Components/Switch/ExpressiveSwitch.swift (thumb placement and colours)
+    Sources/ExpressiveUI/Components/Tabs/ExpressiveTabGeometry.swift
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldColors.swift
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldDecoration.swift
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldGeometry.swift
@@ -79,6 +82,10 @@ internal.TextFieldImpl):
     Sources/ExpressiveUI/Components/Tooltip/ExpressiveTooltipPresentation.swift
     Sources/ExpressiveUI/Components/Tooltip/ExpressiveTooltipState.swift
     Sources/ExpressiveUI/Theme/ExpressiveSurface.swift (elevation per state and its timing)
+
+Derived from androidx.compose.foundation.pager (the fling and where it snaps to):
+
+    Sources/ExpressiveUI/Components/ScrollField/ExpressiveScrollFieldWheel.swift
 
 Derived from androidx.graphics.shapes:
 

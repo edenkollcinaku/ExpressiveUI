@@ -92,6 +92,7 @@ ContentView()
 | Menu | `ExpressiveMenu` | [Docs/Menu.md](Docs/Menu.md) |
 | Dropdown menu | `ExpressiveDropdownMenu` | [Docs/DropdownMenu.md](Docs/DropdownMenu.md) |
 | Navigation bar | `ExpressiveNavigationBar` | [Docs/NavigationBar.md](Docs/NavigationBar.md) |
+| Tabs | `ExpressiveTabRow`, `ExpressiveTab` | [Docs/Tabs.md](Docs/Tabs.md) |
 | Search | `ExpressiveSearchBar` | [Docs/Search.md](Docs/Search.md) |
 | Toolbar | `ExpressiveDockedToolbar`, `ExpressiveFloatingToolbar` | [Docs/Toolbar.md](Docs/Toolbar.md) |
 | Dialogs | `.expressiveAlert`, `.expressiveDialog`, `.expressiveFullScreenDialog` | [Docs/Dialog.md](Docs/Dialog.md) |
@@ -99,10 +100,12 @@ ContentView()
 | Snackbar | `ExpressiveSnackbarHost`, `ExpressiveSnackbar` | [Docs/Snackbar.md](Docs/Snackbar.md) |
 | Text field | `ExpressiveTextField`, `ExpressiveSecureField` | [Docs/TextField.md](Docs/TextField.md) |
 | Slider | `ExpressiveSlider`, `ExpressiveVerticalSlider`, `ExpressiveRangeSlider` | [Docs/Slider.md](Docs/Slider.md) |
+| Scroll field | `ExpressiveScrollField` | [Docs/ScrollField.md](Docs/ScrollField.md) |
 | Loading indicator | `ExpressiveLoadingIndicator` | [Docs/LoadingIndicator.md](Docs/LoadingIndicator.md) |
 | Progress indicator, linear | `ExpressiveLinearProgressIndicator`, `ExpressiveLinearWavyProgressIndicator` | [Docs/LinearProgressIndicator.md](Docs/LinearProgressIndicator.md) |
 | Progress indicator, circular | `ExpressiveCircularProgressIndicator`, `ExpressiveCircularWavyProgressIndicator` | [Docs/CircularProgressIndicator.md](Docs/CircularProgressIndicator.md) |
 | Pull to refresh | `.expressivePullToRefresh` | [Docs/PullToRefresh.md](Docs/PullToRefresh.md) |
+| Scrollbar | `.expressiveScrollbar()` | [Docs/Scrollbar.md](Docs/Scrollbar.md) |
 
 ![All thirty-five Material shapes](Docs/Images/shapes-overview.png)
 

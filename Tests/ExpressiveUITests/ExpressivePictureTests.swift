@@ -55,6 +55,10 @@ import XCTest
         XCTAssertEqual(try warningSign(in: ExpressiveFilterChip("Vegan", isSelected: .constant(true))), 0)
     }
 
+    func testAPictureOfAScrollFieldIsOfTheField() throws {
+        XCTAssertEqual(try warningSign(in: ExpressiveScrollField("Hour", selection: .constant(12), in: 0...23)), 0)
+    }
+
     /// Before iOS 18 the bar has a platform view of its own to read the scroll view with.
     func testAScrollbarDoesNotShowInAPicture() throws {
         let content = ScrollView { Text("Row") }.expressiveScrollbar(fades: false)
