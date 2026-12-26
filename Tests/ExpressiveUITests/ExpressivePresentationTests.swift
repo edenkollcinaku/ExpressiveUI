@@ -1,0 +1,194 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import XCTest
+@testable import ExpressiveUI
+
+/// Real windows, off the screen: what these check is whether a layer comes, sits where it should,
+/// and goes.
+@MainActor
+final class ExpressivePresentationTests: XCTestCase {
+    private final class Model: ObservableObject {
+        @Published var isPresented = false
+        @Published var isInnerPresented = false
+        @Published var showsAnchor = true
+        var popupFrame = CGRect.zero
+        var geometry: ExpressivePopupGeometry?
+        var visibility: [Bool] = []
+        var direction: LayoutDirection?
+        var scheme: ColorScheme?
+    }
+
+    private struct Harness: View {
+        @ObservedObject var model: Model
+
+        var body: some View {
+            VStack {
+                if model.showsAnchor {
+                    Color.gray
+                        .frame(width: 100, height: 40)
+                        .expressivePopup(
+                            isPresented: $model.isPresented, exitDuration: 0.1,
+                            placement: { [model] geometry in
+                                model.geometry = geometry
+                                return .init(
+                                    origin: CGPoint(x: geometry.anchor.minX, y: geometry.anchor.maxY),
+                                    transformOrigin: .top
+                                )
+                            },
+                            popup: { Popup(model: model) }
+                        )
+                        .padding(.top, 50)
+                        .padding(.leading, 30)
+                }
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+    }
+
+    private struct Popup: View {
+        @Environment(\.expressivePresentationIsVisible) private var isVisible
+        @Environment(\.layoutDirection) private var direction
+        @Environment(\.colorScheme) private var scheme
+        @ObservedObject var model: Model
+
+        var body: some View {
+            Color.red
+                .frame(width: 120, height: 80)
+                .background(
+                    GeometryReader { proxy -> Color in
+                        model.popupFrame = proxy.frame(in: .global)
+                        model.direction = direction
+                        model.scheme = scheme
+                        return Color.clear
+                    }
+                )
+                .onAppear { model.visibility.append(isVisible) }
+                .onChange(of: isVisible) { model.visibility.append($0) }
+                .expressivePresentation(isPresented: $model.isInnerPresented, exitDuration: 0.05) {
+                    Color.blue
+                }
+        }
+    }
+
+    private func window(_ model: Model, direction: LayoutDirection = .leftToRight, scheme: ColorScheme = .light) -> NSWindow {
+        let window = NSWindow(
+            contentRect: CGRect(x: -3000, y: -3000, width: 400, height: 300),
+            styleMask: [.titled, .resizable], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(
+            rootView: Harness(model: model).environment(\.layoutDirection, direction).environment(\.colorScheme, scheme)
+        )
+        window.orderFrontRegardless()
+        wait(0.1)
+        return window
+    }
+
+    private func wait(_ seconds: TimeInterval) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    func testAPopupComesAndGoes() throws {
+        let model = Model()
+        let window = window(model)
+        defer { window.close() }
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true)
+
+        model.isPresented = true
+        wait(0.2)
+        let panel = try XCTUnwrap(window.childWindows?.first)
+        let content = try XCTUnwrap(window.contentView)
+        XCTAssertEqual(panel.frame, window.convertToScreen(content.convert(content.bounds, to: nil)))
+        XCTAssertEqual(model.visibility, [false, true], "the content needs a first frame to arrive from")
+
+        let geometry = try XCTUnwrap(model.geometry)
+        XCTAssertEqual(geometry.anchor.size, CGSize(width: 100, height: 40))
+        XCTAssertEqual(geometry.popup, CGSize(width: 120, height: 80))
+        XCTAssertEqual(model.popupFrame.minX, geometry.anchor.minX, accuracy: 0.5)
+        XCTAssertEqual(model.popupFrame.minY, geometry.anchor.maxY, accuracy: 0.5)
+
+        model.isPresented = false
+        wait(0.05)
+        XCTAssertEqual(window.childWindows?.count, 1, "it is given time to leave")
+        XCTAssertEqual(model.visibility.last, false)
+        wait(0.15)
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true)
+    }
+
+    func testTheEnvironmentComesAlong() {
+        let model = Model()
+        let window = window(model, direction: .rightToLeft, scheme: .dark)
+        defer { window.close() }
+        model.isPresented = true
+        wait(0.2)
+        XCTAssertEqual(model.direction, .rightToLeft)
+        XCTAssertEqual(model.scheme, .dark)
+        // Placement is in window coordinates, so the popup is still under the anchor's left edge.
+        XCTAssertEqual(model.popupFrame.minX, model.geometry?.anchor.minX ?? -1, accuracy: 0.5)
+    }
+
+    func testAskedForAgainWhileLeavingItStays() {
+        let model = Model()
+        let window = window(model)
+        defer { window.close() }
+        model.isPresented = true
+        wait(0.2)
+        model.isPresented = false
+        wait(0.05)
+        model.isPresented = true
+        wait(0.3)
+        XCTAssertEqual(window.childWindows?.count, 1)
+        XCTAssertEqual(model.visibility.last, true)
+    }
+
+    func testOneLayerCanOpenAnother() {
+        let model = Model()
+        let window = window(model)
+        defer { window.close() }
+        model.isPresented = true
+        wait(0.2)
+        model.isInnerPresented = true
+        wait(0.2)
+        XCTAssertEqual(window.childWindows?.first?.childWindows?.count, 1)
+        model.isPresented = false
+        model.isInnerPresented = false
+        wait(0.3)
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true)
+    }
+
+    func testTheLayerGoesWithTheViewThatPresentedIt() {
+        let model = Model()
+        let window = window(model)
+        defer { window.close() }
+        model.isPresented = true
+        wait(0.2)
+        model.showsAnchor = false
+        wait(0.2)
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true)
+    }
+
+    func testTheLayerFollowsAResize() throws {
+        let model = Model()
+        let window = window(model)
+        defer { window.close() }
+        model.isPresented = true
+        wait(0.2)
+        window.setContentSize(CGSize(width: 520, height: 360))
+        wait(0.2)
+        XCTAssertEqual(try XCTUnwrap(window.childWindows?.first).frame.size, CGSize(width: 520, height: 360))
+        XCTAssertEqual(try XCTUnwrap(model.geometry).window, CGSize(width: 520, height: 360))
+    }
+
+    func testEscapeAsksForDismissal() throws {
+        let model = Model()
+        let window = window(model)
+        defer { window.close() }
+        model.isPresented = true
+        wait(0.2)
+        try XCTUnwrap(window.childWindows?.first).cancelOperation(nil)
+        XCTAssertFalse(model.isPresented)
+    }
+}
+#endif
