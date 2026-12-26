@@ -55,6 +55,8 @@ extension View {
     /// shape has. When a list opens in the same `withAnimation` as a control in it is switched, a part
     /// that changes colour at once would also be at its new place at once, ahead of its row. There is
     /// nothing to be done about it before iOS 17 and macOS 14.
+    ///
+    /// This is a container, so a `zIndex` or a `layoutPriority` goes on the outside of it.
     @ViewBuilder
     func expressiveMovesAsOne() -> some View {
         if #available(iOS 17.0, macOS 14.0, *) {

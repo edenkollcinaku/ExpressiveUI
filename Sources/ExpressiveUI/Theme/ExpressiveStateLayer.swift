@@ -435,6 +435,23 @@ private struct ExpressiveMinimumInteractiveSizeKey: EnvironmentKey {
     static let defaultValue: CGFloat = 48
 }
 
+private struct ExpressiveTouchTargetSizeKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
+extension EnvironmentValues {
+    /// The least a control can be touched in, where that is more than the space it takes up.
+    /// Compose's `ViewConfiguration.minimumTouchTargetSize`.
+    ///
+    /// Set by a component that gives the controls in it less room than 48pt and has nothing else to
+    /// press beside them. It is not 48 everywhere, as it is in Compose, because SwiftUI does not give
+    /// a touch to the nearer of two controls whose areas overlap.
+    var expressiveTouchTargetSize: CGFloat? {
+        get { self[ExpressiveTouchTargetSizeKey.self] }
+        set { self[ExpressiveTouchTargetSizeKey.self] = newValue }
+    }
+}
+
 public extension EnvironmentValues {
     /// The least space an interactive component takes up. Compose's
     /// `LocalMinimumInteractiveComponentSize`.
@@ -461,6 +478,7 @@ public extension View {
 
 private struct ExpressiveInteractiveSizeModifier: ViewModifier {
     @Environment(\.expressiveMinimumInteractiveSize) private var minimum
+    @Environment(\.expressiveTouchTargetSize) private var touchTarget
 
     func body(content: Content) -> some View {
         // Not `frame(minWidth:minHeight:)`, which reports less than the control's own size when it is
@@ -469,6 +487,15 @@ private struct ExpressiveInteractiveSizeModifier: ViewModifier {
             Color.clear.frame(width: minimum, height: minimum)
             content
         }
-        .contentShape(Rectangle())
+        .contentShape(ExpressiveTouchTarget(size: touchTarget ?? 0))
+    }
+}
+
+/// The view's own rectangle, or `size` around its centre if that is more.
+struct ExpressiveTouchTarget: Shape {
+    let size: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path(rect.insetBy(dx: min(rect.width - size, 0) / 2, dy: min(rect.height - size, 0) / 2))
     }
 }
