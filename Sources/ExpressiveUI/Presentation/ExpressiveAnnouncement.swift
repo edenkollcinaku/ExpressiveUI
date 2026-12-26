@@ -13,6 +13,10 @@ enum ExpressiveAnnouncement {
     ///   - interrupts: `LiveRegionMode.Assertive` rather than `Polite`.
     static func post(_ texts: [Text], in environment: EnvironmentValues, interrupts: Bool) {
         let words = texts.map { $0._resolveText(in: environment) }.filter { !$0.isEmpty }.joined(separator: ", ")
+        post(words, interrupts: interrupts)
+    }
+
+    static func post(_ words: String, interrupts: Bool) {
         guard !words.isEmpty else { return }
         observer?(words)
         speak(words, interrupts: interrupts)

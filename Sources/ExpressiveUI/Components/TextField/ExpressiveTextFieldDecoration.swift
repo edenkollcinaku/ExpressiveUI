@@ -246,7 +246,9 @@ struct ExpressiveTextFieldDecoration<
         .onChange(of: targets) { [targets] new in settle(from: targets, to: new) }
         .onChange(of: isError ? errorMessage : nil) { message in
             // Someone typing is not reading the field, so what has just gone wrong is said aloud.
-            if let message, isFocused { expressiveAnnounce(String(localized: message)) }
+            if let message, isFocused {
+                ExpressiveAnnouncement.post(String(localized: message), interrupts: false)
+            }
         }
     }
 
@@ -559,17 +561,6 @@ private struct ExpressiveTextFieldLabelSemantics: ViewModifier {
         } else {
             content.accessibilityHidden(true)
         }
-    }
-}
-
-/// Says something without moving VoiceOver.
-func expressiveAnnounce(_ message: String) {
-    if #available(iOS 17.0, macOS 14.0, *) {
-        AccessibilityNotification.Announcement(message).post()
-    } else {
-        #if canImport(UIKit)
-        UIAccessibility.post(notification: .announcement, argument: message)
-        #endif
     }
 }
 
