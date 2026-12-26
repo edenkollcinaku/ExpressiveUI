@@ -54,7 +54,7 @@ final class PullGestureView: UIView {
     /// came and whatever is beside it.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         // A second finger does not take the pull from the first.
-        if bounds.contains(point), scrollView?.isDragging != true { attach(to: findScrollView(at: point)) }
+        if bounds.contains(point), scrollView?.isDragging != true { attach(to: expressiveScrollView(at: point)) }
         return nil
     }
 
@@ -75,34 +75,6 @@ final class PullGestureView: UIView {
         offsetObservation = nil
         scrollView = nil
         isHolding = false
-    }
-
-    /// The nearest scroll view that is under `point`, looking further out until there is one.
-    private func findScrollView(at point: CGPoint) -> UIScrollView? {
-        var last: UIView = self
-        while let parent = last.superview {
-            for sibling in parent.subviews.reversed() where sibling !== last {
-                if let found = search(sibling, at: point) { return found }
-            }
-            last = parent
-        }
-        return nil
-    }
-
-    private func search(_ view: UIView, at point: CGPoint) -> UIScrollView? {
-        guard !view.isHidden, view.alpha > 0.01 else { return nil }
-        if let scrollView = view as? UIScrollView, !(view is UITextView), !scrollsSideways(scrollView),
-           scrollView.bounds.contains(convert(point, to: scrollView)) { return scrollView }
-        for subview in view.subviews.reversed() {
-            if let found = search(subview, at: point) { return found }
-        }
-        return nil
-    }
-
-    /// A row of cards has no top to pull at. What it is in may.
-    private func scrollsSideways(_ scrollView: UIScrollView) -> Bool {
-        scrollView.contentSize.width > scrollView.bounds.width
-            && scrollView.contentSize.height <= scrollView.bounds.height
     }
 
     /// Where the content rests at its top. Under a large title this moves as the title opens and

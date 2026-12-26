@@ -13,10 +13,12 @@ class ExpressiveFrameClock {
         stop()
         self.onFrame = onFrame
         ticker = Ticker { [weak self] now in
-            guard let self else { return }
+            // Whoever started it may be gone without having stopped it.
+            guard let self else { return false }
             let start = self.start ?? now
             self.start = start
             self.onFrame?(now - start)
+            return true
         }
     }
 
@@ -32,10 +34,10 @@ class ExpressiveFrameClock {
 /// The display link holds on to its target until it is invalidated, so the target is not the clock.
 @MainActor
 private final class Ticker: NSObject {
-    private let onTick: (TimeInterval) -> Void
+    private let onTick: (TimeInterval) -> Bool
     private var link: CADisplayLink?
 
-    init(onTick: @escaping (TimeInterval) -> Void) {
+    init(onTick: @escaping (TimeInterval) -> Bool) {
         self.onTick = onTick
         super.init()
         let link = CADisplayLink(target: self, selector: #selector(tick))
@@ -44,7 +46,9 @@ private final class Ticker: NSObject {
         self.link = link
     }
 
-    @objc private func tick(_ link: CADisplayLink) { onTick(link.targetTimestamp) }
+    @objc private func tick(_ link: CADisplayLink) {
+        if !onTick(link.targetTimestamp) { stop() }
+    }
 
     func stop() {
         link?.invalidate()
@@ -57,9 +61,9 @@ private final class Ticker: NSObject {
 private final class Ticker {
     private var timer: Timer?
 
-    init(onTick: @escaping (TimeInterval) -> Void) {
-        let timer = Timer(timeInterval: 1 / 120, repeats: true) { _ in
-            MainActor.assumeIsolated { onTick(ProcessInfo.processInfo.systemUptime) }
+    init(onTick: @escaping (TimeInterval) -> Bool) {
+        let timer = Timer(timeInterval: 1 / 120, repeats: true) { timer in
+            if !MainActor.assumeIsolated({ onTick(ProcessInfo.processInfo.systemUptime) }) { timer.invalidate() }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
