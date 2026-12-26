@@ -23,11 +23,23 @@ private struct ExpressivePopupTransformOriginKey: EnvironmentKey {
     static let defaultValue = UnitPoint.center
 }
 
+private struct ExpressivePopupMaxHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
 extension EnvironmentValues {
-    /// The point a popup's content should scale out of. See ``ExpressivePopupPlacement``.
+    /// The point a popup's content should scale out of, as `scaleEffect` takes it. See
+    /// ``ExpressivePopupPlacement``.
     var expressivePopupTransformOrigin: UnitPoint {
         get { self[ExpressivePopupTransformOriginKey.self] }
         set { self[ExpressivePopupTransformOriginKey.self] = newValue }
+    }
+
+    /// The height of the window less its bars, for a popup that scrolls when it is taller than that.
+    /// Nil outside a popup. A popup is shown at its ideal size, so it cannot find this out by asking.
+    var expressivePopupMaxHeight: CGFloat? {
+        get { self[ExpressivePopupMaxHeightKey.self] }
+        set { self[ExpressivePopupMaxHeightKey.self] = newValue }
     }
 }
 
@@ -35,7 +47,7 @@ extension View {
     /// Shows `popup` at its own size, over the window, where `placement` puts it. Compose's `Popup`
     /// with a `PopupPositionProvider`.
     ///
-    /// A `.modal` popup is dismissed by a tap anywhere outside it, and that tap goes nowhere else.
+    /// A `.modal` popup is dismissed by a touch anywhere outside it, and that touch goes nowhere else.
     ///
     /// Arriving and leaving is the content's, as for ``expressivePresentation(isPresented:style:exitDuration:onDismissRequest:layer:)``,
     /// with the point to grow from in ``SwiftUI/EnvironmentValues/expressivePopupTransformOrigin``.
@@ -43,10 +55,13 @@ extension View {
         isPresented: Binding<Bool>,
         style: ExpressivePresentationStyle = .modal,
         exitDuration: TimeInterval,
+        onOutsidePress: (() -> Void)? = nil,
         placement: @escaping (ExpressivePopupGeometry) -> ExpressivePopupPlacement,
         @ViewBuilder popup: () -> Popup
     ) -> some View {
-        expressivePresentation(isPresented: isPresented, style: style, exitDuration: exitDuration) {
+        expressivePresentation(
+            isPresented: isPresented, style: style, exitDuration: exitDuration, onOutsidePress: onOutsidePress
+        ) {
             ExpressivePopupLayer(
                 dismissesOnOutsideTap: style == .modal,
                 placement: placement,
@@ -83,39 +98,68 @@ struct ExpressivePopupLayer<Popup: View>: View {
                 layoutDirection: layoutDirection
             )
             let placed = placement(geometry)
+            // Placement counts from the left, and `scaleEffect` from the leading edge.
+            let transformOrigin = layoutDirection == .rightToLeft
+                ? UnitPoint(x: 1 - placed.transformOrigin.x, y: placed.transformOrigin.y)
+                : placed.transformOrigin
 
             ZStack(alignment: .topLeading) {
                 if dismissesOnOutsideTap {
                     Color.clear
                         .contentShape(Rectangle())
-                        .onTapGesture(perform: dismiss)
+                        // Android's popups go as soon as a finger comes down outside them, whatever
+                        // it does next. A tap would wait for it to lift, and ignore one that moved.
+                        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in dismiss() })
                         .accessibilityHidden(true)
                 }
 
-                popup
-                    .environment(\.layoutDirection, layoutDirection)
-                    .environment(\.expressivePopupTransformOrigin, placed.transformOrigin)
-                    .fixedSizeWithinWindow(window)
-                    .background(
-                        GeometryReader { proxy in
-                            Color.clear
-                                .onAppear { size = proxy.size }
-                                .onChange(of: proxy.size) { size = $0 }
-                                .preference(
-                                    key: ExpressivePopupFrameKey.self,
-                                    value: proxy.frame(in: .global)
-                                )
-                        }
-                    )
-                    .offset(x: placed.origin.x, y: placed.origin.y)
-                    // Until it has been measured there is nowhere right to put it.
-                    .opacity(size == .zero ? 0 : 1)
+                ExpressivePopupPosition(origin: placed.origin) {
+                    popup
+                        .environment(\.expressivePopupTransformOrigin, transformOrigin)
+                        .environment(\.expressivePopupMaxHeight, safe.size.height)
+                        .fixedSizeWithinWindow(window)
+                        .background(
+                            GeometryReader { proxy in
+                                Color.clear
+                                    .onAppear { size = proxy.size }
+                                    .onChange(of: proxy.size) { size = $0 }
+                                    .preference(
+                                        key: ExpressivePopupFrameKey.self,
+                                        value: proxy.frame(in: .global)
+                                    )
+                            }
+                        )
+                        // Until it has been measured there is nowhere right to put it.
+                        .opacity(size == .zero ? 0 : 1)
+                }
             }
-            // Placement is in window coordinates, which run left to right whatever the text does.
-            .environment(\.layoutDirection, .leftToRight)
             .frame(width: window.width, height: window.height, alignment: .topLeading)
             .ignoresSafeArea()
         }
+    }
+}
+
+/// Fills the window and puts the popup at a point of it.
+///
+/// Placement is in window coordinates, which run left to right whatever the text does, and SwiftUI
+/// mirrors a layout in a right-to-left one, so there the point is counted from the other side.
+/// Laying the popup out left to right instead does not last: the direction the layer brought along
+/// comes back when the layer is next updated, and the menu slides away.
+private struct ExpressivePopupPosition: Layout {
+    var origin: CGPoint
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let popup = subviews.first else { return }
+        let width = popup.sizeThatFits(.unspecified).width
+        let leading = subviews.layoutDirection == .rightToLeft ? bounds.width - origin.x - width : origin.x
+        popup.place(
+            at: CGPoint(x: bounds.minX + leading, y: bounds.minY + origin.y),
+            proposal: .unspecified
+        )
     }
 }
 

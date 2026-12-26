@@ -67,13 +67,17 @@ extension View {
     /// is taken away `exitDuration` seconds after the binding goes false, so that is how long there
     /// is to leave in.
     ///
-    /// - Parameter onDismissRequest: The Escape key, or VoiceOver's two-finger scrub — what the back
-    ///   gesture is on Android. Defaults to setting the binding false.
+    /// - Parameters:
+    ///   - onDismissRequest: The Escape key, or VoiceOver's two-finger scrub — what the back gesture
+    ///     is on Android. Defaults to setting the binding false.
+    ///   - onOutsidePress: For a pass-through layer, a finger or a click landing anywhere it does not
+    ///     cover. The page gets the touch all the same.
     func expressivePresentation<Layer: View>(
         isPresented: Binding<Bool>,
         style: ExpressivePresentationStyle = .modal,
         exitDuration: TimeInterval,
         onDismissRequest: (() -> Void)? = nil,
+        onOutsidePress: (() -> Void)? = nil,
         @ViewBuilder layer: () -> Layer
     ) -> some View {
         let layer = layer()
@@ -88,6 +92,7 @@ extension View {
                     style: style,
                     exitDuration: exitDuration,
                     onDismissRequest: onDismissRequest ?? { isPresented.wrappedValue = false },
+                    onOutsidePress: onOutsidePress,
                     layer: layer
                 )
             }
@@ -101,18 +106,37 @@ private struct ExpressivePresentedLayer<Layer: View>: View {
     @ObservedObject var state: ExpressivePresentationState
     let environment: EnvironmentValues
     let style: ExpressivePresentationStyle
+    let change: ExpressiveAnimatedChange
     let dismiss: () -> Void
     let layer: Layer
 
     var body: some View {
         layer
+            .animation(change.animation, value: change.count)
             .onPreferenceChange(ExpressivePopupFrameKey.self) { [state] frame in
                 state.contentFrame = frame
             }
             .environment(\.expressivePresentationIsVisible, state.isVisible)
             .environment(\.expressivePresentationAnchor, state.anchor)
             .environment(\.expressivePresentationDismiss, dismiss)
+            // Said again on its own: under an environment copied whole from another view tree, a
+            // disabled button on the Mac still acts on a click.
+            .environment(\.isEnabled, environment.isEnabled)
             .environment(\.self, environment)
+    }
+}
+
+/// The last change to a layer that the page made with an animation. The layer is in a view tree of
+/// its own, and a hosting view that is given something new to show does not animate towards it,
+/// whatever `withAnimation` it came out of. So the layer is told, and does it itself.
+struct ExpressiveAnimatedChange {
+    private(set) var animation: Animation?
+    private(set) var count = 0
+
+    mutating func note(_ transaction: Transaction) {
+        guard let animation = transaction.animation, !transaction.disablesAnimations else { return }
+        self.animation = animation
+        count += 1
     }
 }
 
@@ -136,23 +160,31 @@ final class ExpressivePresentationController {
     private var wantsPresentation = false
     private var latest: (() -> AnyView)?
     private var style = ExpressivePresentationStyle.modal
+    private var change = ExpressiveAnimatedChange()
     private var onDismissRequest: () -> Void = {}
+    private var onOutsidePress: (() -> Void)?
 
     func update<Layer: View>(
         isPresented: Bool,
         style: ExpressivePresentationStyle,
         exitDuration: TimeInterval,
         environment: EnvironmentValues,
+        transaction: Transaction,
         onDismissRequest: @escaping () -> Void,
+        onOutsidePress: (() -> Void)?,
         layer: Layer,
         anchor: ExpressiveAnchorView
     ) {
+        change.note(transaction)
+        // A tooltip that is tabbed into takes the keyboard from then on.
+        if style != self.style { window?.setStyle(style) }
         self.style = style
         self.onDismissRequest = onDismissRequest
-        latest = { [state] in
+        self.onOutsidePress = onOutsidePress
+        latest = { [state, change] in
             AnyView(
                 ExpressivePresentedLayer(
-                    state: state, environment: environment, style: style,
+                    state: state, environment: environment, style: style, change: change,
                     dismiss: onDismissRequest, layer: layer
                 )
             )
@@ -196,6 +228,12 @@ final class ExpressivePresentationController {
         state = ExpressivePresentationState()
     }
 
+    /// The page the layer goes over is in a window now. It can have been asked for long before, by a
+    /// page that is kept ready off the screen or an app that is slow to start.
+    func anchorEnteredWindow(_ anchor: ExpressiveAnchorView) {
+        present(from: anchor, attemptsLeft: 60)
+    }
+
     /// The layer needs a window to go over, and a view that is presented from the start asks before
     /// it has one. So this tries again rather than losing the request.
     private func present(from anchor: ExpressiveAnchorView, attemptsLeft: Int) {
@@ -203,7 +241,8 @@ final class ExpressivePresentationController {
         state.anchor = anchor.frameInWindow
         if let window = ExpressiveLayerWindow(
             over: anchor, style: style, state: state, content: latest(),
-            onDismissRequest: { [weak self] in self?.onDismissRequest() }
+            onDismissRequest: { [weak self] in self?.onDismissRequest() },
+            onOutsidePress: { [weak self] in self?.outsidePress() }
         ) {
             self.window = window
             show()
@@ -212,15 +251,21 @@ final class ExpressivePresentationController {
                 guard let anchor else { return }
                 self?.present(from: anchor, attemptsLeft: attemptsLeft - 1)
             }
-        } else {
-            wantsPresentation = false
         }
+    }
+
+    /// Told of in the middle of hit testing, which is no place to change a view.
+    private func outsidePress() {
+        guard onOutsidePress != nil, removal == nil else { return }
+        DispatchQueue.main.async { [weak self] in self?.onOutsidePress?() }
     }
 
     /// One turn later than the content, so that there is a first frame to animate from.
     private func show() {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.wantsPresentation || self.window != nil, self.removal == nil else { return }
+            // A turn is not always a frame: two of them can go by before anything is laid out.
+            self.window?.layOut()
             self.state.isVisible = true
         }
     }
@@ -244,6 +289,7 @@ private struct ExpressivePresenter<Layer: View>: UIViewRepresentable {
     let style: ExpressivePresentationStyle
     let exitDuration: TimeInterval
     let onDismissRequest: () -> Void
+    let onOutsidePress: (() -> Void)?
     let layer: Layer
 
     func makeCoordinator() -> ExpressivePresentationController { ExpressivePresentationController() }
@@ -251,13 +297,15 @@ private struct ExpressivePresenter<Layer: View>: UIViewRepresentable {
     func makeUIView(context: Context) -> ExpressiveAnchorView {
         let view = ExpressiveAnchorView()
         view.onMove = { [weak controller = context.coordinator] in controller?.anchorMoved(to: $0) }
+        view.onEnterWindow = { [weak controller = context.coordinator] in controller?.anchorEnteredWindow($0) }
         return view
     }
 
     func updateUIView(_ view: ExpressiveAnchorView, context: Context) {
         context.coordinator.update(
             isPresented: isPresented, style: style, exitDuration: exitDuration,
-            environment: context.environment, onDismissRequest: onDismissRequest,
+            environment: context.environment, transaction: context.transaction,
+            onDismissRequest: onDismissRequest, onOutsidePress: onOutsidePress,
             layer: layer, anchor: view
         )
         // The view itself is moved after this, so its own frame is not the new one yet.
@@ -276,6 +324,7 @@ private struct ExpressivePresenter<Layer: View>: UIViewRepresentable {
 /// Fills the presenting view, so its frame is the anchor's.
 final class ExpressiveAnchorView: UIView {
     var onMove: ((CGRect) -> Void)?
+    var onEnterWindow: ((ExpressiveAnchorView) -> Void)?
 
     init() {
         super.init(frame: .zero)
@@ -287,6 +336,11 @@ final class ExpressiveAnchorView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     var frameInWindow: CGRect { convert(bounds, to: nil) }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { onEnterWindow?(self) }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -305,16 +359,20 @@ final class ExpressiveLayerWindow {
     private let host: ExpressiveLayerHost
     private let window: LayerWindow
     private weak var presenter: UIWindow?
+    private weak var state: ExpressivePresentationState?
+    private var takesFocus = false
 
     init?(
         over anchor: ExpressiveAnchorView,
         style: ExpressivePresentationStyle,
         state: ExpressivePresentationState,
         content: AnyView,
-        onDismissRequest: @escaping () -> Void
+        onDismissRequest: @escaping () -> Void,
+        onOutsidePress: @escaping () -> Void
     ) {
         guard let presenter = anchor.window, let scene = presenter.windowScene else { return nil }
         self.presenter = presenter
+        self.state = state
 
         host = ExpressiveLayerHost(rootView: content)
         host.view.backgroundColor = .clear
@@ -329,15 +387,26 @@ final class ExpressiveLayerWindow {
         // forces one with `preferredColorScheme` would get dialogs in the other.
         window.overrideUserInterfaceStyle = presenter.traitCollection.userInterfaceStyle
         window.tintColor = presenter.tintColor
+        window.onOutsidePress = onOutsidePress
+        setStyle(style)
+    }
 
+    func setStyle(_ style: ExpressivePresentationStyle) {
         switch style {
         case .modal:
+            takesFocus = true
+            window.accepts = nil
             window.accessibilityViewIsModal = true
             window.makeKeyAndVisible()
             host.becomeFirstResponder()
+            // Nothing tells VoiceOver that a window has come over the one it was reading. This is what
+            // takes it to the first thing in the new one, as presenting a view controller would.
+            UIAccessibility.post(notification: .screenChanged, argument: host.view)
         case let .passthrough(isInteractive):
-            window.isUserInteractionEnabled = isInteractive
-            window.accepts = { [weak state] in state?.contentFrame.contains($0) ?? false }
+            takesFocus = false
+            // Over a modal layer VoiceOver would otherwise not see this one at all.
+            window.accessibilityViewIsModal = isInteractive && presenter?.accessibilityViewIsModal ?? false
+            window.accepts = { [weak state] in isInteractive && state?.contentFrame.contains($0) ?? false }
             window.isHidden = false
         }
     }
@@ -346,20 +415,30 @@ final class ExpressiveLayerWindow {
         host.rootView = content
     }
 
+    func layOut() {
+        host.view.layoutIfNeeded()
+    }
+
     func close() {
         let hadKeyboard = window.isKeyWindow
         host.dismiss(animated: false)
         window.isHidden = true
         window.rootViewController = nil
         if hadKeyboard { presenter?.makeKey() }
+        if takesFocus { UIAccessibility.post(notification: .screenChanged, argument: nil) }
     }
 
     private final class LayerWindow: UIWindow {
         /// Nil for a window that wants every touch.
         var accepts: ((CGPoint) -> Bool)?
+        var onOutsidePress: () -> Void = {}
 
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-            if let accepts, !accepts(point) { return nil }
+            if let accepts, !accepts(point) {
+                // The windows are asked from the top down, so this one hears of every touch first.
+                if event?.type == .touches { onOutsidePress() }
+                return nil
+            }
             return super.hitTest(point, with: event)
         }
     }
@@ -405,6 +484,7 @@ private struct ExpressivePresenter<Layer: View>: NSViewRepresentable {
     let style: ExpressivePresentationStyle
     let exitDuration: TimeInterval
     let onDismissRequest: () -> Void
+    let onOutsidePress: (() -> Void)?
     let layer: Layer
 
     func makeCoordinator() -> ExpressivePresentationController { ExpressivePresentationController() }
@@ -412,13 +492,15 @@ private struct ExpressivePresenter<Layer: View>: NSViewRepresentable {
     func makeNSView(context: Context) -> ExpressiveAnchorView {
         let view = ExpressiveAnchorView()
         view.onMove = { [weak controller = context.coordinator] in controller?.anchorMoved(to: $0) }
+        view.onEnterWindow = { [weak controller = context.coordinator] in controller?.anchorEnteredWindow($0) }
         return view
     }
 
     func updateNSView(_ view: ExpressiveAnchorView, context: Context) {
         context.coordinator.update(
             isPresented: isPresented, style: style, exitDuration: exitDuration,
-            environment: context.environment, onDismissRequest: onDismissRequest,
+            environment: context.environment, transaction: context.transaction,
+            onDismissRequest: onDismissRequest, onOutsidePress: onOutsidePress,
             layer: layer, anchor: view
         )
         // The view itself is moved after this, so its own frame is not the new one yet.
@@ -437,6 +519,7 @@ private struct ExpressivePresenter<Layer: View>: NSViewRepresentable {
 /// Fills the presenting view, so its frame is the anchor's.
 final class ExpressiveAnchorView: NSView {
     var onMove: ((CGRect) -> Void)?
+    var onEnterWindow: ((ExpressiveAnchorView) -> Void)?
 
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -450,6 +533,11 @@ final class ExpressiveAnchorView: NSView {
             : CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height)
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { onEnterWindow?(self) }
+    }
+
     override func layout() {
         super.layout()
         if window != nil { onMove?(frameInWindow) }
@@ -460,20 +548,24 @@ final class ExpressiveAnchorView: NSView {
 @MainActor
 final class ExpressiveLayerWindow {
     private let panel: Panel
-    private let host: NSHostingView<AnyView>
+    private let host: Host
     private weak var parent: NSWindow?
+    private weak var state: ExpressivePresentationState?
     private var observers: [NSObjectProtocol] = []
+    private var pressMonitor: Any?
 
     init?(
         over anchor: ExpressiveAnchorView,
         style: ExpressivePresentationStyle,
         state: ExpressivePresentationState,
         content: AnyView,
-        onDismissRequest: @escaping () -> Void
+        onDismissRequest: @escaping () -> Void,
+        onOutsidePress: @escaping () -> Void
     ) {
         guard let parent = anchor.window, let contentView = parent.contentView else { return nil }
         self.parent = parent
-        host = NSHostingView(rootView: content)
+        self.state = state
+        host = Host(rootView: content)
         panel = Panel(
             contentRect: parent.convertToScreen(contentView.convert(contentView.bounds, to: nil)),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
@@ -485,12 +577,15 @@ final class ExpressiveLayerWindow {
         panel.isReleasedWhenClosed = false
         panel.appearance = parent.effectiveAppearance
         panel.contentView = host
-        switch style {
-        case .modal: panel.takesKeyboard = true
-        case let .passthrough(isInteractive): panel.ignoresMouseEvents = !isInteractive
-        }
         parent.addChildWindow(panel, ordered: .above)
-        if panel.takesKeyboard { panel.makeKey() }
+        setStyle(style)
+        pressMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, !self.panel.takesKeyboard, self.isOutside(event) else { return }
+                onOutsidePress()
+            }
+            return event
+        }
         observers.append(
             NotificationCenter.default.addObserver(
                 forName: NSWindow.didResizeNotification, object: parent, queue: .main
@@ -498,6 +593,26 @@ final class ExpressiveLayerWindow {
                 MainActor.assumeIsolated { self?.follow() }
             }
         )
+    }
+
+    func setStyle(_ style: ExpressivePresentationStyle) {
+        switch style {
+        case .modal:
+            panel.takesKeyboard = true
+            panel.makeKey()
+        case let .passthrough(isInteractive):
+            panel.takesKeyboard = false
+            // Left alone, a panel lets clicks through wherever it is transparent. Told not to ignore
+            // them, it takes them there as well.
+            if !isInteractive { panel.ignoresMouseEvents = true }
+        }
+    }
+
+    /// Whether the press missed what the panel shows. In the panel's own coordinates, from the top.
+    private func isOutside(_ event: NSEvent) -> Bool {
+        let point = event.window.map { $0.convertPoint(toScreen: event.locationInWindow) } ?? event.locationInWindow
+        let local = panel.convertPoint(fromScreen: point)
+        return !(state?.contentFrame.contains(CGPoint(x: local.x, y: panel.frame.height - local.y)) ?? false)
     }
 
     private func follow() {
@@ -509,13 +624,25 @@ final class ExpressiveLayerWindow {
         host.rootView = content
     }
 
+    func layOut() {
+        host.layoutSubtreeIfNeeded()
+    }
+
     func close() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        pressMonitor.map(NSEvent.removeMonitor)
+        pressMonitor = nil
         let hadKeyboard = panel.isKeyWindow
         parent?.removeChildWindow(panel)
         panel.orderOut(nil)
         if hadKeyboard { parent?.makeKey() }
+    }
+
+    /// A pass-through panel never has the keyboard, and a view in a window without it is not given
+    /// the click that would have brought the window forward unless it says it wants it.
+    private final class Host: NSHostingView<AnyView> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     }
 
     private final class Panel: NSPanel {

@@ -194,6 +194,33 @@ final class ExpressivePresentationTests: XCTestCase {
         XCTAssertEqual(model.popupFrame.minX, 90, accuracy: 0.5)
     }
 
+    /// The direction comes back into the layer each time it is updated, after the popup was placed.
+    func testRightToLeftItIsStillOnItsAnchorAfterAnUpdate() throws {
+        let model = Model()
+        let window = window(model, direction: .rightToLeft)
+        defer { window.close() }
+        model.isPresented = true
+        wait(0.2)
+        let before = try XCTUnwrap(model.geometry).anchor.minX
+        model.leading = 90
+        wait(0.2)
+        let after = try XCTUnwrap(model.geometry).anchor.minX
+        XCTAssertNotEqual(before, after)
+        XCTAssertEqual(model.popupFrame.minX, after, accuracy: 0.5)
+    }
+
+    /// The view has no window yet when it asks, so the layer is made later, out of a queue.
+    func testALayerThatAViewArrivesWithStillHasAFirstFrame() {
+        let model = Model()
+        model.showsAnchor = false
+        let window = window(model)
+        defer { window.close() }
+        model.isPresented = true
+        model.showsAnchor = true
+        wait(0.3)
+        XCTAssertEqual(model.visibility, [false, true])
+    }
+
     func testEscapeAsksForDismissal() throws {
         let model = Model()
         let window = window(model)
