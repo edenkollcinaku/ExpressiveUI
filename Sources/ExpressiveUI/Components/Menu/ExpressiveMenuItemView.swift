@@ -27,6 +27,7 @@ struct ExpressiveMenuItemView: View {
     @Environment(\.expressiveCorners) private var corners
     @Environment(\.expressiveMotion) private var motion
     @Environment(\.expressiveMenuDismiss) private var dismiss
+    @Environment(\.expressiveRipple) private var ripple
     @Environment(\.isEnabled) private var isParentEnabled
 
     let item: ExpressiveMenuItem
@@ -116,15 +117,15 @@ struct ExpressiveMenuItemView: View {
     }
 
     /// The item's own state layer, and the hover tint it keeps while the pointer is in its submenu. The
-    /// one goes as the other comes, so they take as long.
+    /// one goes as the other comes, so they take as long: `DefaultTweenSpec`, 15ms.
     private func stateLayer<V: View, S: Shape>(over view: V, in shape: S, _ isPressed: Bool) -> some View {
         let isInSubmenu = submenus.entered == id
         return view
             .expressiveStateLayer(paint.stateLayer, in: shape, isPressed: isPressed, isEnabled: isEnabled)
             .overlay {
-                shape.fill(paint.stateLayer)
-                    .opacity(isInSubmenu ? ExpressiveStateOpacity.hovered : 0)
-                    .animation(.linear(duration: 0.15), value: isInSubmenu)
+                shape.fill(ripple?.color ?? paint.stateLayer)
+                    .opacity(isInSubmenu ? ripple?.hovered ?? 0 : 0)
+                    .animation(.linear(duration: 0.015), value: isInSubmenu)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }

@@ -33,7 +33,80 @@ public extension EnvironmentValues {
     }
 }
 
+/// How the ripple and the state layers beneath a view look. Compose's `RippleConfiguration`.
+///
+/// ```swift
+/// ExpressiveCard(action: open) { … }
+///     .expressiveRipple(ExpressiveRippleConfiguration(color: colors.tertiary, pressed: 0.2))
+/// ```
+///
+/// It is there for the one component that needs it, not for a theme: what a state layer is tinted
+/// with follows from the content's colour, and is legible because of that.
+public struct ExpressiveRippleConfiguration: Equatable, Sendable {
+    /// What to tint with in place of each component's own content colour. A tab names its colour itself
+    /// and keeps it, as in Compose.
+    public var color: Color?
+    public var hovered: Double
+    /// Read only while focus is shown as ``ExpressiveFocusIndication/opacity``.
+    public var focused: Double
+    public var pressed: Double
+    public var dragged: Double
+    /// The ring on the edge of a component with ``ExpressiveFocusIndication/insetRing``. Nil is `secondary`.
+    public var outerRing: Color?
+    /// The ring inside that one. Nil is `onSecondary`.
+    public var innerRing: Color?
+
+    /// Every opacity left out is Material's own, in ``ExpressiveStateOpacity``.
+    public init(
+        color: Color? = nil,
+        hovered: Double = ExpressiveStateOpacity.hovered,
+        focused: Double = ExpressiveStateOpacity.focused,
+        pressed: Double = ExpressiveStateOpacity.pressed,
+        dragged: Double = ExpressiveStateOpacity.dragged,
+        outerRing: Color? = nil,
+        innerRing: Color? = nil
+    ) {
+        self.color = color
+        self.hovered = hovered
+        self.focused = focused
+        self.pressed = pressed
+        self.dragged = dragged
+        self.outerRing = outerRing
+        self.innerRing = innerRing
+    }
+
+    /// How strong the flat tint is during `interaction`. A press has none: it shows as the ripple.
+    func tint(for interaction: ExpressiveInteraction?, focus: ExpressiveFocusIndication) -> Double {
+        switch interaction {
+        case .hover: return hovered
+        case .focus: return focus == .opacity ? focused : 0
+        case .drag: return dragged
+        case .press, nil: return 0
+        }
+    }
+}
+
+private struct ExpressiveRippleKey: EnvironmentKey {
+    static let defaultValue: ExpressiveRippleConfiguration? = ExpressiveRippleConfiguration()
+}
+
+public extension EnvironmentValues {
+    /// How the ripple and the state layers beneath this view look, or nil for none at all. Compose's
+    /// `LocalRippleConfiguration`.
+    var expressiveRipple: ExpressiveRippleConfiguration? {
+        get { self[ExpressiveRippleKey.self] }
+        set { self[ExpressiveRippleKey.self] = newValue }
+    }
+}
+
 public extension View {
+    /// Changes the ripple and the state layers of every ExpressiveUI component beneath this view, and
+    /// the colours of the focus ring. Nil draws none of them: a component then shows nothing while it
+    /// is pressed, hovered, focused or dragged but what its shape and its shadow do.
+    func expressiveRipple(_ configuration: ExpressiveRippleConfiguration?) -> some View {
+        environment(\.expressiveRipple, configuration)
+    }
+
     /// Chooses how every ExpressiveUI component beneath this view shows keyboard focus.
     func expressiveFocusIndication(_ indication: ExpressiveFocusIndication) -> some View {
         environment(\.expressiveFocusIndication, indication)
@@ -53,10 +126,10 @@ public extension View {
     /// the container.
     ///
     /// - Parameters:
-    ///   - color: What the layer is tinted with.
+    ///   - color: What the layer is tinted with, unless ``SwiftUI/View/expressiveRipple(_:)`` says otherwise.
     ///   - shape: What it is clipped to.
     ///   - isPressed: Whether to show the ripple.
-    ///   - isDragged: Whether to show the drag tint, which wins over hover and focus.
+    ///   - isDragged: Whether to show the drag tint.
     ///   - isEnabled: A disabled component shows no state at all.
     func expressiveStateLayer<S: Shape>(
         _ color: Color,
@@ -102,7 +175,7 @@ extension View {
         modifier(
             ExpressiveStateLayerModifier(
                 color: color, shape: Circle(), radius: radius,
-                isPressed: isPressed, isDragged: false, isEnabled: isEnabled, reportedHover: isHovered
+                isPressed: isPressed, isDragged: false, isEnabled: isEnabled, drawsRing: false, reportedHover: isHovered
             )
         )
     }
@@ -119,6 +192,32 @@ extension View {
                 color: color, shape: shape, radius: nil,
                 isPressed: isPressed, isDragged: false, isEnabled: isEnabled,
                 reportedHover: isHovered, reportedTouch: touch
+            )
+        )
+    }
+
+    /// The bounded state layer in a colour that `expressiveRipple(_:)` does not change, because Compose
+    /// passes one to `ripple(color:)` here instead of leaving it to the content's.
+    func expressiveStateLayer<S: Shape>(
+        always color: Color, in shape: S, isPressed: Bool, isEnabled: Bool
+    ) -> some View {
+        modifier(
+            ExpressiveStateLayerModifier(
+                color: color, keepsColor: true, shape: shape, radius: nil,
+                isPressed: isPressed, isDragged: false, isEnabled: isEnabled
+            )
+        )
+    }
+
+    /// The bounded state layer without the inset ring, for a container that draws an outline over it. The ring
+    /// goes over the outline as well, so the container ends with ``expressiveFocusRing(in:)``.
+    func expressiveStateLayer<S: Shape>(
+        _ color: Color, underOutlineOf shape: S, isPressed: Bool, isDragged: Bool = false, isEnabled: Bool
+    ) -> some View {
+        modifier(
+            ExpressiveStateLayerModifier(
+                color: color, shape: shape, radius: nil,
+                isPressed: isPressed, isDragged: isDragged, isEnabled: isEnabled, drawsRing: false
             )
         )
     }
@@ -150,36 +249,58 @@ private struct ExpressiveFocusRingModifier<S: Shape>: ViewModifier {
 }
 
 private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
-    @Environment(\.expressiveColors) private var colors
+    @Environment(\.expressiveRipple) private var configuration
     @Environment(\.expressiveFocusIndication) private var focusIndication
     @Environment(\.expressiveMotion) private var motion
     @Environment(\.isFocused) private var isFocused
 
+    /// What the component asks for. ``tintColor`` is what it gets.
     let color: Color
+    var keepsColor = false
     let shape: S
     /// Set for an unbounded layer, which is a circle of this radius rather than the view's shape.
     let radius: CGFloat?
     let isPressed: Bool
     let isDragged: Bool
     let isEnabled: Bool
-    /// Set by a control that is hovered over a larger area than this view. An unbounded layer's control
-    /// draws its own ring as well.
+    /// False for a component that puts the ring somewhere else.
+    var drawsRing = true
+    /// Set by a control that is hovered over a larger area than this view.
     var reportedHover: Bool?
     /// Set by a control that is pressed over a larger area than this view.
     var reportedTouch: ExpressiveTouchPoint?
 
     @State private var isHovered = false
+    /// What was going on in the last update. ``interactions`` is what is going on in this one.
+    @State private var earlier = ExpressiveInteractions()
     @State private var touch = ExpressiveTouchPoint()
     @State private var ripples: [ExpressiveRipple] = []
 
+    private var tintColor: Color {
+        keepsColor ? color : configuration?.color ?? color
+    }
+
+    /// Worked out here and not noted as each of them changes, so that the tint and how long it takes
+    /// are right in the update in which one does.
+    private var interactions: ExpressiveInteractions {
+        var interactions = earlier
+        interactions.set(.hover, isEnabled && (reportedHover ?? isHovered))
+        interactions.set(.focus, isEnabled && isFocused)
+        interactions.set(.drag, isEnabled && isDragged)
+        return interactions
+    }
+
     func body(content: Content) -> some View {
+        let interactions = self.interactions
         content
             .overlay {
-                layer
-                    .frame(width: radius.map { $0 * 2 }, height: radius.map { $0 * 2 })
-                    // Nothing here is read out, and hiding it as well would leave an element with no
-                    // name under a disabled button.
-                    .allowsHitTesting(false)
+                if let configuration {
+                    layer(configuration, interactions)
+                        .frame(width: radius.map { $0 * 2 }, height: radius.map { $0 * 2 })
+                        // Nothing here is read out, and hiding it as well would leave an element with no
+                        // name under a disabled button.
+                        .allowsHitTesting(false)
+                }
             }
             .overlay {
                 if reportedTouch == nil {
@@ -187,14 +308,16 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
                 }
             }
             .onHover { isHovered = $0 }
+            .onAppear { earlier = interactions }
+            .onChange(of: interactions) { earlier = $0 }
             .onChange(of: isPressed && isEnabled) { pressed in
                 pressed ? begin() : end()
             }
-            .onChange(of: color) { color in
+            .onChange(of: tintColor) { _ in
                 // A quick tap in a scroll view arrives with its release, and the button has changed by
                 // the time there is a ripple to draw. That one starts in the new colour.
                 for index in ripples.indices where Date().timeIntervalSince(ripples[index].pressed) < 0.03 {
-                    ripples[index].color = color
+                    ripples[index].color = waveColor
                 }
             }
             .onChange(of: isEnabled) { enabled in
@@ -202,15 +325,18 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
             }
     }
 
-    private var layer: some View {
-        ZStack {
+    private func layer(
+        _ configuration: ExpressiveRippleConfiguration, _ interactions: ExpressiveInteractions
+    ) -> some View {
+        let tint = configuration.tint(for: interactions.latest, focus: focusIndication)
+        return ZStack {
             shape
-                .fill(color)
+                .fill(tintColor)
                 .opacity(tint)
-                .animation(.linear(duration: tintDuration), value: tint)
+                .animation(.linear(duration: interactions.stateLayerDuration), value: tint)
 
             if !ripples.isEmpty {
-                ExpressiveRippleLayer(ripples: ripples, color: color, radius: radius) { finished in
+                ExpressiveRippleLayer(ripples: ripples, radius: radius) { finished in
                     ripples.removeAll { $0.id == finished }
                 }
                 // An unbounded ripple ends at its radius all the same: `RippleDrawable` paints the wave
@@ -218,43 +344,44 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
                 .clipShape(shape)
             }
 
-            if focusIndication == .insetRing && (reportedHover == nil || radius == nil) {
+            if focusIndication == .insetRing, drawsRing {
                 ExpressiveFocusRing(shape: shape, isVisible: isFocused && isEnabled)
                     .animation(isFocused ? motion.fastSpatial : motion.fastEffects, value: isFocused)
             }
         }
     }
 
-    /// The latest interaction is the one Compose shows, and a press shows as the ripple instead. Of
-    /// the three left, a drag starts after the pointer is already over the thing and a hover is the
-    /// weakest claim of them all.
-    private var tint: Double {
-        guard isEnabled else { return 0 }
-        if isDragged { return ExpressiveStateOpacity.dragged }
-        if isFocused && focusIndication == .opacity { return ExpressiveStateOpacity.focused }
-        if reportedHover ?? isHovered { return ExpressiveStateOpacity.hovered }
-        return 0
-    }
-
-    /// `incomingStateLayerAnimationSpecFor` and its outgoing pair: 45ms into a drag or a focus,
-    /// 150ms out of a drag, 15ms for the rest.
-    private var tintDuration: Double {
-        if isDragged || isFocused { return 0.045 }
-        return (reportedHover ?? isHovered) ? 0.015 : 0.15
+    private var waveColor: Color {
+        tintColor.opacity(configuration?.pressed ?? 0)
     }
 
     private func begin() {
         for index in ripples.indices where ripples[index].released == nil {
             ripples[index].released = Date()
         }
+        let origin = (reportedTouch ?? touch).takePoint()
+        guard configuration != nil else { return }
         ripples.append(
-            ExpressiveRipple(origin: radius == nil ? (reportedTouch ?? touch).takePoint() : nil, pressed: Date(), color: color)
+            ExpressiveRipple(origin: radius == nil ? origin : nil, pressed: Date(), color: waveColor)
         )
     }
 
     private func end() {
         for index in ripples.indices where ripples[index].released == nil {
             ripples[index].released = Date()
+        }
+    }
+}
+
+extension ExpressiveInteractions {
+    /// How long the flat tint takes to become what it is now. `incomingStateLayerAnimationSpecFor` and its
+    /// outgoing pair: 45ms into a focus or a drag, 150 out of a drag, and 15, which is a frame, for the
+    /// rest. Going back from one that has ended to one still going on is a way in.
+    var stateLayerDuration: Double {
+        switch latest {
+        case .focus, .drag: return 0.045
+        case .hover, .press: return 0.015
+        case nil: return previous == .drag ? 0.15 : 0.015
         }
     }
 }
@@ -272,9 +399,9 @@ struct ExpressiveRipple: Identifiable, Equatable {
     var origin: CGPoint?
     var pressed: Date
     var released: Date?
-    /// The colour it started in, which it keeps to the end: the ripple of a button that turns itself on
-    /// goes on in the colour the button had while it was off. Nil for the layer's own.
-    var color: Color?
+    /// The colour it started in, opacity included, which it keeps to the end: the ripple of a button that
+    /// turns itself on goes on in the colour the button had while it was off.
+    var color = Color.clear
 
     /// `ENTER_ANIM_DURATION` and `EXIT_ANIM_DURATION`.
     static let enter: TimeInterval = 0.45
@@ -331,7 +458,6 @@ struct ExpressiveRipple: Identifiable, Equatable {
 
 private struct ExpressiveRippleLayer: View {
     let ripples: [ExpressiveRipple]
-    let color: Color
     let radius: CGFloat?
     let onFinish: (UUID) -> Void
 
@@ -358,7 +484,7 @@ private struct ExpressiveRippleLayer: View {
         let reach = ExpressiveRipple.targetRadius(in: size, radius: radius) * 2.3 * progress * 1.5
         let centre = ripple.centre(in: size, progress: progress)
         return Circle()
-            .fill(ripple.color ?? color)
+            .fill(ripple.color)
             .mask {
                 RadialGradient(
                     stops: ExpressiveRipple.falloff,
@@ -367,7 +493,7 @@ private struct ExpressiveRippleLayer: View {
             }
             .frame(width: reach * 2, height: reach * 2)
             .position(centre)
-            .opacity(ExpressiveRipple.opacity(progress: progress) * ExpressiveStateOpacity.pressed)
+            .opacity(ExpressiveRipple.opacity(progress: progress))
     }
 }
 
@@ -375,19 +501,22 @@ private struct ExpressiveRippleLayer: View {
 /// starting 1pt in, under it. `RippleDefaults.InsetFocusRingThemeConfiguration`.
 struct ExpressiveFocusRing<S: Shape>: View {
     @Environment(\.expressiveColors) private var colors
+    @Environment(\.expressiveRipple) private var configuration
 
     let shape: S
     let isVisible: Bool
 
     var body: some View {
         let amount: CGFloat = isVisible ? 1 : 0
-        ZStack {
-            // A stroke is centred on its path and clipped to the inside half, so twice the reach of
-            // the ring's inner edge is the width that lands it there.
-            shape.stroke(colors.onSecondary, lineWidth: 2 * (1 + 3) * amount)
-            shape.stroke(colors.secondary, lineWidth: 2 * 2 * amount)
+        if let configuration {
+            ZStack {
+                // A stroke is centred on its path and clipped to the inside half, so twice the reach of
+                // the ring's inner edge is the width that lands it there.
+                shape.stroke(configuration.innerRing ?? colors.onSecondary, lineWidth: 2 * (1 + 3) * amount)
+                shape.stroke(configuration.outerRing ?? colors.secondary, lineWidth: 2 * 2 * amount)
+            }
+            .clipShape(shape)
         }
-        .clipShape(shape)
     }
 }
 

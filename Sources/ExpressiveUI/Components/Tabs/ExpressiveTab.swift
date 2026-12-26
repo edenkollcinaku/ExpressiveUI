@@ -173,7 +173,7 @@ public struct ExpressiveTab: View {
         .buttonStyle(ExpressivePressStyle { label, isPressed in
             label
                 .contentShape(Rectangle())
-                .expressiveStateLayer(selected, in: Rectangle(), isPressed: isPressed, isEnabled: isEnabled)
+                .expressiveStateLayer(always: selected, in: Rectangle(), isPressed: isPressed, isEnabled: isEnabled)
         })
         .modifier(SpokenTitle(title: spokenTitle))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
