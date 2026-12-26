@@ -71,7 +71,6 @@ final class ExpressiveSliderGeometryTests: XCTestCase {
         let g = geometry()
         let active = g.activeSegment(lower: nil, upper: 0.5)
         let inactive = g.inactiveSegments(lower: nil, upper: 0.5)
-        XCTAssertEqual(g.gapExtent, 8)
         XCTAssertEqual(active?.end, 140)
         XCTAssertEqual(inactive.count, 1)
         XCTAssertEqual(inactive.first?.start, 156)
@@ -173,15 +172,109 @@ final class ExpressiveSliderGeometryTests: XCTestCase {
         XCTAssertEqual(inactive[0].start, 156)
     }
 
-    /// An unfilled run too short to hold its own dot does not get one floating in the gap.
-    func testADotIsDroppedWhenItsRunIsTooShortToHoldIt() {
+    /// A run no longer than its own corner is not drawn, and takes its dot with it. The filled run's
+    /// far end is a small corner, so it goes at the same length.
+    func testARunShorterThanItsCornerIsDropped() {
         let g = geometry()
-        // The handle at 0.99 leaves a run from ~301 to 296 — gone entirely — so step back to the
-        // first value whose run exists but is shorter than a corner.
-        let fraction = Double(296 - 8 - 4) / 296
-        let run = g.inactiveSegments(lower: nil, upper: fraction).first
-        XCTAssertNotNil(run)
-        XCTAssertNil(run?.stopIndicator)
+        XCTAssertTrue(g.inactiveSegments(lower: nil, upper: 280.0 / 296).isEmpty)
+        XCTAssertEqual(g.inactiveSegments(lower: nil, upper: 279.0 / 296).first?.stopIndicator, 288)
+        XCTAssertNil(g.activeSegment(lower: nil, upper: 16.0 / 296))
+        XCTAssertNotNil(g.activeSegment(lower: nil, upper: 17.0 / 296))
+    }
+
+    /// From right to left the filled run comes in sooner. Compose compares it with its left corner,
+    /// which there is the one at the handle.
+    func testAMirroredFilledRunIsDrawnFromItsSmallCorner() {
+        let g = ExpressiveSliderGeometry(length: 296, isMirrored: true)
+        XCTAssertNil(g.activeSegment(lower: nil, upper: 10.0 / 296))
+        XCTAssertEqual(g.activeSegment(lower: nil, upper: 11.0 / 296)?.leadingCorner, 8)
+        XCTAssertTrue(g.inactiveSegments(lower: nil, upper: 280.0 / 296).isEmpty)
+    }
+
+    /// Between two handles there is only the small corner to make room for.
+    func testTheRunBetweenTwoHandlesOnlyNeedsItsSmallCorners() {
+        let g = geometry()
+        XCTAssertNil(g.activeSegment(lower: 100.0 / 296, upper: 118.0 / 296))
+        XCTAssertNotNil(g.activeSegment(lower: 100.0 / 296, upper: 118.5 / 296))
+    }
+
+    /// `enableCornerShrinking`: every run is drawn, however short, until there is nothing of it left.
+    func testARunThatShrinksItsCornersIsDrawnToTheEnd() {
+        let g = ExpressiveSliderGeometry(length: 296, shrinksCorners: true)
+        XCTAssertEqual(g.inactiveSegments(lower: nil, upper: 287.0 / 296).first?.width ?? 0, 1, accuracy: 0.001)
+        XCTAssertTrue(g.inactiveSegments(lower: nil, upper: 288.5 / 296).isEmpty)
+        XCTAssertEqual(g.activeSegment(lower: nil, upper: 9.0 / 296)?.width ?? 0, 1, accuracy: 0.001)
+    }
+
+    /// With steps the dots are a corner in, so the run has to reach them.
+    func testASteppedTrackNeverShrinksItsCorners() {
+        let g = ExpressiveSliderGeometry(length: 296, tickFractions: [0, 0.01, 0.99, 1], shrinksCorners: true)
+        XCTAssertTrue(g.inactiveSegments(lower: nil, upper: 0.99).isEmpty)
+    }
+
+    func testWithoutAGapTheRunsMeetUnderTheHandle() {
+        let g = ExpressiveSliderGeometry(length: 296, gap: 0)
+        XCTAssertEqual(g.activeSegment(lower: nil, upper: 0.5)?.end, 148)
+        XCTAssertEqual(g.inactiveSegments(lower: nil, upper: 0.5).first?.start, 148)
+    }
+
+    /// A focused handle's ring needs room, and only around that handle.
+    func testAFocusRingWidensTheGapAroundItsOwnHandle() {
+        var g = geometry()
+        g.lowerRing = 4
+        let inactive = g.inactiveSegments(lower: 0.25, upper: 0.75)
+        XCTAssertEqual(inactive[0].end, 62)
+        XCTAssertEqual(g.activeSegment(lower: 0.25, upper: 0.75)?.start, 86)
+        XCTAssertEqual(inactive[1].start, 230)
+    }
+
+    // MARK: - Centred
+
+    private func centred(ticks: [Double] = []) -> ExpressiveSliderGeometry {
+        ExpressiveSliderGeometry(length: 296, tickFractions: ticks, isCentred: true, shrinksCorners: true)
+    }
+
+    /// Filled from the middle out to the handle, squared at both ends. The gap in the middle has no
+    /// handle in it, so it is only the 6pt.
+    func testACentredSliderFillsFromTheMiddle() {
+        let right = centred().activeSegment(lower: nil, upper: 0.75)
+        XCTAssertEqual(right?.start, 148)
+        XCTAssertEqual(right?.end, 214)
+        XCTAssertEqual(right?.leadingCorner, 2)
+        let runs = centred().inactiveSegments(lower: nil, upper: 0.75)
+        XCTAssertEqual(runs.map(\.end), [142, 296])
+        XCTAssertEqual(runs.map(\.start), [0, 230])
+        XCTAssertEqual(runs.map(\.stopIndicator), [8, 288])
+    }
+
+    func testACentredSliderIsTheSameOnEitherSide() {
+        let g = centred()
+        for step in 0...50 {
+            let left = Double(step) / 100
+            let a = g.activeSegment(lower: nil, upper: left)
+            let b = g.activeSegment(lower: nil, upper: 1 - left)
+            XCTAssertEqual(a?.start ?? -1, b.map { 296 - $0.end } ?? -1, accuracy: 0.001, "at \(left)")
+            XCTAssertEqual(a?.end ?? -1, b.map { 296 - $0.start } ?? -1, accuracy: 0.001, "at \(left)")
+        }
+    }
+
+    /// At rest in the middle there is nothing filled, and the handle has its gap on both sides.
+    func testACentredSliderAtItsMiddleIsUnfilled() {
+        XCTAssertNil(centred().activeSegment(lower: nil, upper: 0.5))
+        XCTAssertEqual(centred().inactiveSegments(lower: nil, upper: 0.5).map(\.end), [140, 296])
+        XCTAssertEqual(centred().inactiveSegments(lower: nil, upper: 0.5).map(\.start), [0, 156])
+    }
+
+    func testACentredSlidersTicksAreColouredByTheRunTheyAreOn() {
+        let g = centred(ticks: [0, 0.25, 0.5, 0.75, 1])
+        XCTAssertEqual(g.ticks(lower: nil, upper: 1), [
+            ExpressiveSliderTick(x: 78, isOverActiveTrack: false),
+            ExpressiveSliderTick(x: 218, isOverActiveTrack: true),
+        ])
+        XCTAssertEqual(g.ticks(lower: nil, upper: 0), [
+            ExpressiveSliderTick(x: 78, isOverActiveTrack: true),
+            ExpressiveSliderTick(x: 218, isOverActiveTrack: false),
+        ])
     }
 
     // MARK: - Ticks
@@ -220,6 +313,14 @@ final class ExpressiveSliderGeometryTests: XCTestCase {
         XCTAssertFalse(ticks.contains { $0.x == 288 })
     }
 
+    /// Without stop indicators the end ticks have nothing to collide with.
+    func testTheEndTicksComeBackWithoutStopIndicators() {
+        let g = ExpressiveSliderGeometry(length: 296, tickFractions: [0, 0.5, 1], hasStopIndicators: false)
+        XCTAssertEqual(g.ticks(lower: 0, upper: 0.5).map(\.x), [288])
+        XCTAssertEqual(g.ticks(lower: nil, upper: 0).map(\.x), [148, 288])
+        XCTAssertNil(g.inactiveSegments(lower: nil, upper: 0.5).first?.stopIndicator)
+    }
+
     func testAContinuousSliderHasNoTicks() {
         XCTAssertTrue(geometry().ticks(lower: nil, upper: 0.5).isEmpty)
     }
@@ -232,7 +333,7 @@ final class ExpressiveSliderGeometryTests: XCTestCase {
             let fraction = Double(step) / 100
             let handle = g.x(at: fraction)
             for tick in g.ticks(lower: nil, upper: fraction) {
-                XCTAssertGreaterThan(abs(tick.x - handle), g.gapExtent, "at \(fraction)")
+                XCTAssertGreaterThan(abs(tick.x - handle), 8, "at \(fraction)")
             }
         }
     }
@@ -263,6 +364,39 @@ final class ExpressiveSliderGeometryTests: XCTestCase {
         let path = ExpressiveSliderGeometry.path(for: segment, height: 16, centreY: 8)
         XCTAssertTrue(path.boundingBox.width <= 3.0001)
         XCTAssertFalse(path.isEmpty)
+    }
+
+    /// Both radii shrink by the same amount, so a short run keeps its shape. Clamping each to half
+    /// the width would have rounded the inner end instead.
+    func testAShortRunsCornersShrinkTogether() {
+        let segment = ExpressiveSliderTrackSegment(start: 0, end: 5, leadingCorner: 2, trailingCorner: 8)
+        let path = ExpressiveSliderGeometry.path(for: segment, height: 16, centreY: 8)
+        // Scaled by a half, to 1 and 4: 1pt in from the inner end the edge is already level.
+        XCTAssertTrue(path.contains(CGPoint(x: 1.05, y: 0.05)))
+        XCTAssertFalse(path.contains(CGPoint(x: 4.5, y: 0.5)))
+    }
+
+    // MARK: - Direction
+
+    func testARightToLeftSliderMeasuresFromTheRight() {
+        let axis = ExpressiveSliderAxis(axis: .horizontal, isReversed: true, size: CGSize(width: 300, height: 48))
+        XCTAssertEqual(axis.distance(to: CGPoint(x: 290, y: 3)), 10)
+        XCTAssertEqual(axis.point(at: 10), CGPoint(x: 290, y: 24))
+        XCTAssertEqual(CGPoint(x: 10, y: 4).applying(axis.transform), CGPoint(x: 290, y: 28))
+    }
+
+    func testAVerticalSliderRunsDownItsHeight() {
+        let down = ExpressiveSliderAxis(axis: .vertical, size: CGSize(width: 48, height: 300))
+        XCTAssertEqual(down.length, 300)
+        XCTAssertEqual(down.distance(to: CGPoint(x: 3, y: 10)), 10)
+        XCTAssertEqual(CGPoint(x: 10, y: 4).applying(down.transform), CGPoint(x: 28, y: 10))
+        XCTAssertEqual(down.box(at: 100, along: 4, across: 44), CGRect(x: 2, y: 98, width: 44, height: 4))
+    }
+
+    func testAVerticalSliderCanFillUpwards() {
+        let up = ExpressiveSliderAxis(axis: .vertical, isReversed: true, size: CGSize(width: 48, height: 300))
+        XCTAssertEqual(up.distance(to: CGPoint(x: 3, y: 10)), 290)
+        XCTAssertEqual(CGPoint(x: 10, y: 0).applying(up.transform), CGPoint(x: 24, y: 290))
     }
 }
 
@@ -327,6 +461,36 @@ final class ExpressiveSliderScaleTests: XCTestCase {
             ExpressiveSliderScale.value(atFraction: 0.5, in: 0.0...1.0, step: 0.5),
             0.5
         )
+    }
+
+    /// A step that divides the range must not make an extra one out of a rounding error, nor leave
+    /// the last tick a hair short of the bound.
+    func testTheUpperBoundIsAlwaysReachable() {
+        let ranges: [(ClosedRange<Double>, Double, Int)] = [
+            (0...1, 0.1, 10), (0...0.9, 0.3, 3), (0...1.8, 0.3, 6), (0.1...0.4, 0.1, 3), (0...10, 3, 4), (-50...50, 10, 10),
+            (0...1, 5, 1), (0...1, 1e12, 1), (0...1, .infinity, 1),
+        ]
+        for (bounds, step, count) in ranges {
+            XCTAssertEqual(ExpressiveSliderScale.intervals(in: bounds, step: step), Double(count), "\(bounds) by \(step)")
+            XCTAssertEqual(ExpressiveSliderScale.value(atFraction: 1, in: bounds, step: step), bounds.upperBound)
+            XCTAssertEqual(ExpressiveSliderScale.snapped(bounds.upperBound, in: bounds, step: step), bounds.upperBound)
+            XCTAssertEqual(ExpressiveSliderScale.tickFractions(in: bounds, step: step).last, 1)
+        }
+    }
+
+    /// 9 and 10 are both reachable in 0...10 by threes, and the middle of that short interval is 9.5.
+    func testAShortLastIntervalSnapsToWhicheverEndIsNearer() {
+        XCTAssertEqual(ExpressiveSliderScale.snapped(9.4, in: 0...10, step: 3), 9)
+        XCTAssertEqual(ExpressiveSliderScale.snapped(9.6, in: 0...10, step: 3), 10)
+        XCTAssertEqual(ExpressiveSliderScale.snapped(7.4, in: 0...10, step: 3), 6)
+    }
+
+    func testAValueThatIsNotANumberIsTheLowerBound() {
+        XCTAssertEqual(ExpressiveSliderScale.snapped(.nan, in: 2...4, step: nil), 2)
+        XCTAssertEqual(ExpressiveSliderScale.snapped(.nan, in: 2...4, step: 1), 2)
+        XCTAssertEqual(ExpressiveSliderScale.fraction(of: .nan, in: 2...4), 0)
+        XCTAssertEqual(ExpressiveSliderScale.value(atFraction: .nan, in: 2...4, step: nil), 2)
+        XCTAssertEqual(ExpressiveSliderScale.snapped(.infinity, in: 2...4, step: 1), 4)
     }
 
     func testNoStepMeansNoTicks() {

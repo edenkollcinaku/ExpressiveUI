@@ -42,7 +42,7 @@ stands on (androidx.compose.foundation, androidx.compose.animation, android.widg
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselState.swift
 
 Derived from androidx.compose.material3 (Badge, Card, Checkbox, Chip, HorizontalCenterOptically,
-Menu, OutlinedTextField, RadioButton, Switch, TextFieldDefaults, pulltorefresh,
+Menu, OutlinedTextField, RadioButton, Slider, Switch, TextFieldDefaults, pulltorefresh,
 internal.CircularWavyProgressModifiers, internal.Elevation, internal.LinearWavyProgressModifiers,
 internal.MenuPosition, internal.TextFieldImpl):
 
@@ -56,6 +56,9 @@ internal.MenuPosition, internal.TextFieldImpl):
     Sources/ExpressiveUI/Components/PullToRefresh/ExpressivePullToRefreshIndicator.swift
     Sources/ExpressiveUI/Components/Selection/ExpressiveCheckbox.swift
     Sources/ExpressiveUI/Components/Selection/ExpressiveRadioButton.swift
+    Sources/ExpressiveUI/Components/Slider/ExpressiveSliderGeometry.swift
+    Sources/ExpressiveUI/Components/Slider/ExpressiveSliderTouch.swift
+    Sources/ExpressiveUI/Components/Slider/ExpressiveSliderValues.swift
     Sources/ExpressiveUI/Components/Switch/ExpressiveSwitch.swift (thumb placement and colours)
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldColors.swift
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldDecoration.swift

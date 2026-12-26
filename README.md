@@ -94,7 +94,7 @@ ContentView()
 | Toolbar | `ExpressiveDockedToolbar`, `ExpressiveFloatingToolbar` | [Docs/Toolbar.md](Docs/Toolbar.md) |
 | Snackbar | `ExpressiveSnackbarHost` | [Docs/Snackbar.md](Docs/Snackbar.md) |
 | Text field | `ExpressiveTextField`, `ExpressiveSecureField` | [Docs/TextField.md](Docs/TextField.md) |
-| Slider | `ExpressiveSlider`, `ExpressiveRangeSlider` | [Docs/Slider.md](Docs/Slider.md) |
+| Slider | `ExpressiveSlider`, `ExpressiveVerticalSlider`, `ExpressiveRangeSlider` | [Docs/Slider.md](Docs/Slider.md) |
 | Loading indicator | `ExpressiveLoadingIndicator` | [Docs/LoadingIndicator.md](Docs/LoadingIndicator.md) |
 | Progress indicator, linear | `ExpressiveLinearProgressIndicator`, `ExpressiveLinearWavyProgressIndicator` | [Docs/LinearProgressIndicator.md](Docs/LinearProgressIndicator.md) |
 | Progress indicator, circular | `ExpressiveCircularProgressIndicator`, `ExpressiveCircularWavyProgressIndicator` | [Docs/CircularProgressIndicator.md](Docs/CircularProgressIndicator.md) |
