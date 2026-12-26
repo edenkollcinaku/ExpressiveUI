@@ -62,6 +62,13 @@ struct ExpressiveTextFieldLine: Equatable {
         guard height > 0, fieldHeight.isFinite else { return 1 }
         return max(Int(((fieldHeight + spacing) / height).rounded()), 1)
     }
+
+    /// The box of something `viewHeight` tall that is no field: whole lines if it is text, which has no
+    /// leading around it and rounds each line up to a point, and what it asks for if it is not.
+    func boxHeight(viewHeight: CGFloat) -> CGFloat {
+        let count = CGFloat(count(fieldHeight: viewHeight))
+        return abs(count * height - spacing - viewHeight) < count ? count * height : max(viewHeight, height)
+    }
 }
 
 /// Measures and places the parts of a text field. See ``ExpressiveTextFieldGeometry``, which has the
@@ -71,6 +78,8 @@ struct ExpressiveTextFieldLayout: Layout {
     var line: ExpressiveTextFieldLine
     /// The fewest and most lines a field of several shows.
     var lines: ClosedRange<Int>
+    /// A field shows what fits in its lines. Anything else is as tall as it is.
+    var isField = true
 
     /// The label's progress, which moves nearly everything. It reaches the geometry on every frame,
     /// so the label is measured as it shrinks rather than slid between two finished layouts.
@@ -131,12 +140,12 @@ struct ExpressiveTextFieldLayout: Layout {
 
         if let field = parts[.field] {
             let proposal = fieldProposal(frames.field)
-            let baseline = field.dimensions(in: proposal)[.firstTextBaseline]
+            let size = field.dimensions(in: proposal)
+            var offset = line.offset(forBaseline: size[.firstTextBaseline])
+            // What is as tall as its box has no room to be hung in.
+            if !isField { offset = min(max(offset, 0), max(frames.field.height - size.height, 0)) }
             field.place(
-                at: CGPoint(
-                    x: bounds.minX + frames.field.minX,
-                    y: bounds.minY + frames.field.minY + line.offset(forBaseline: baseline)
-                ),
+                at: CGPoint(x: bounds.minX + frames.field.minX, y: bounds.minY + frames.field.minY + offset),
                 proposal: proposal
             )
         }
@@ -145,7 +154,7 @@ struct ExpressiveTextFieldLayout: Layout {
     // MARK: Measuring
 
     private func fieldProposal(_ frame: CGRect) -> ProposedViewSize {
-        ProposedViewSize(width: frame.width, height: line.fieldHeight(boxHeight: frame.height))
+        ProposedViewSize(width: frame.width, height: isField ? line.fieldHeight(boxHeight: frame.height) : frame.height)
     }
 
     private func measure(
@@ -194,8 +203,13 @@ struct ExpressiveTextFieldLayout: Layout {
     }
 
     private func fieldHeight(_ parts: Parts, width: CGFloat) -> CGFloat {
-        guard let field = parts[.field], !geometry.isSingleLine else { return line.height }
+        guard let field = parts[.field], !(isField && geometry.isSingleLine) else { return line.height }
         let natural = field.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        guard isField else {
+            let height = line.boxHeight(viewHeight: natural)
+            guard !geometry.isSingleLine else { return height }
+            return min(max(height, CGFloat(lines.lowerBound) * line.height), CGFloat(lines.upperBound) * line.height)
+        }
         let count = min(max(line.count(fieldHeight: natural), lines.lowerBound), lines.upperBound)
         return CGFloat(count) * line.height
     }

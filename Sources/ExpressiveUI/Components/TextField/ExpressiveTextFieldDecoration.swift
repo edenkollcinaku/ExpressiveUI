@@ -15,30 +15,34 @@ struct ExpressiveTextFieldAppearance {
     var shape: ExpressiveCornerShape?
     var colors = ExpressiveTextFieldColors()
     var textStyle: KeyPath<ExpressiveTypography, ExpressiveTextStyle> = \.bodyLarge
+    var indicatorThickness = ExpressiveTextFieldMetrics.unfocusedIndicatorThickness
+    var focusedIndicatorThickness = ExpressiveTextFieldMetrics.focusedIndicatorThickness
 
     var resolvedLabelPosition: ExpressiveTextFieldLabelPosition {
         labelPosition ?? (variant == .filled ? .inside() : .cutout())
     }
 }
 
-/// Everything around the text of a text field: the container, the label that gets out of the way,
-/// the icons, the affixes and the supporting text. Compose's `TextFieldDefaults.decorator`.
+/// Everything around the text of a text field, for an input of your own: the container, the label that gets
+/// out of the way, the icons, the affixes and the supporting text. Compose's `TextFieldDefaults.decorator`.
 ///
-/// It knows nothing of typing. Whatever goes in `field` — a `TextField`, a date that opens a
-/// calendar, the chosen item of a menu — is put on Material's line, and `isEmpty` and `isFocused`
-/// say what the decoration should make of it:
+/// It knows nothing of typing. Whatever you put in it is set on Material's line, in Material's type and
+/// colours, and `isEmpty` says whether the label may lie over it:
 ///
 /// ```swift
-/// ExpressiveTextFieldDecoration(isEmpty: text.isEmpty, isFocused: isFocused) {
-///     TextField("", text: $text)
+/// ExpressiveTextFieldDecoration(isEmpty: amount == nil) {
+///     TextField(value: $amount, format: .number) { EmptyView() }
 /// } label: {
-///     Text("Email")
-/// } …
+///     Text("Amount")
+/// }
 /// ```
 ///
-/// `field` takes its font, its colour and its caret from here.
-struct ExpressiveTextFieldDecoration<
-    Field: View, Label: View, Placeholder: View, LeadingIcon: View, TrailingIcon: View,
+/// For VoiceOver a `TextField` is named by the label and needs no title of its own, which would be drawn behind
+/// the label. An input that is not a field, or more than one, is read as it is with the label before it.
+///
+/// For text ``ExpressiveTextField`` is this with a field already in it.
+public struct ExpressiveTextFieldDecoration<
+    Input: View, Label: View, Placeholder: View, LeadingIcon: View, TrailingIcon: View,
     Prefix: View, Suffix: View, SupportingText: View
 >: View {
     @Environment(\.expressiveColors) private var scheme
@@ -53,13 +57,17 @@ struct ExpressiveTextFieldDecoration<
 
     private let appearance: ExpressiveTextFieldAppearance
     private let isEmpty: Bool
-    private let isFocused: Bool
+    /// Nil if the decoration is to find out for itself.
+    private let givenFocus: Bool?
     private let isError: Bool
     private let errorMessage: LocalizedStringResource
     private let lineLimits: ExpressiveTextFieldLineLimits
+    /// A field is one thing to VoiceOver, and the words around it are its name. A row of chips is not: a
+    /// name would take the place of what each of them says.
+    private let isField: Bool
     private let spokenName: Text?
     private let spokenHint: Text?
-    private let field: Field
+    private let input: Input
     private let label: Label
     private let placeholder: Placeholder
     private let leadingIcon: LeadingIcon
@@ -76,21 +84,88 @@ struct ExpressiveTextFieldDecoration<
     @State private var affixOpacity: Double
     @State private var indicatorThickness: CGFloat
 
+    @FocusState private var ownFocus: Bool
     @Namespace private var namespace
+
+    /// - Parameters:
+    ///   - isEmpty: whether there is nothing in the input, which is when the label lies over it and the
+    ///     placeholder is seen.
+    ///   - isFocused: leave it out for an input that takes the keyboard: the decoration sees when that has
+    ///     the focus, and gives it the focus on a tap anywhere on the field. Say it yourself for one that
+    ///     does not, true while the calendar or the menu it opens is up.
+    ///   - indicatorThickness: `unfocusedIndicatorLineThickness` of a filled field, and
+    ///     `unfocusedBorderThickness` of an outlined one.
+    ///   - focusedIndicatorThickness: the same while it is focused.
+    ///   - input: what the field is for.
+    ///
+    /// The rest is as in ``ExpressiveTextField``.
+    public init(
+        isEmpty: Bool,
+        isFocused: Bool? = nil,
+        variant: ExpressiveTextFieldVariant = .filled,
+        lineLimits: ExpressiveTextFieldLineLimits = .singleLine,
+        labelPosition: ExpressiveTextFieldLabelPosition? = nil,
+        isError: Bool = false,
+        errorMessage: LocalizedStringResource = "Invalid input",
+        contentPadding: EdgeInsets? = nil,
+        minHeight: CGFloat = 56,
+        shape: ExpressiveCornerShape? = nil,
+        colors: ExpressiveTextFieldColors = ExpressiveTextFieldColors(),
+        textStyle: KeyPath<ExpressiveTypography, ExpressiveTextStyle> = \.bodyLarge,
+        indicatorThickness: CGFloat = 1,
+        focusedIndicatorThickness: CGFloat = 2,
+        @ViewBuilder input: () -> Input,
+        @ViewBuilder label: () -> Label = { EmptyView() },
+        @ViewBuilder placeholder: () -> Placeholder = { EmptyView() },
+        @ViewBuilder leadingIcon: () -> LeadingIcon = { EmptyView() },
+        @ViewBuilder trailingIcon: () -> TrailingIcon = { EmptyView() },
+        @ViewBuilder prefix: () -> Prefix = { EmptyView() },
+        @ViewBuilder suffix: () -> Suffix = { EmptyView() },
+        @ViewBuilder supportingText: () -> SupportingText = { EmptyView() }
+    ) {
+        self.init(
+            appearance: ExpressiveTextFieldAppearance(
+                variant: variant,
+                labelPosition: labelPosition,
+                contentPadding: contentPadding,
+                minHeight: minHeight,
+                shape: shape,
+                colors: colors,
+                textStyle: textStyle,
+                indicatorThickness: indicatorThickness,
+                focusedIndicatorThickness: focusedIndicatorThickness
+            ),
+            isEmpty: isEmpty,
+            isFocused: isFocused,
+            isError: isError,
+            errorMessage: errorMessage,
+            lineLimits: lineLimits,
+            isField: Input.self is ExpressiveSingleField.Type,
+            input: input,
+            label: label,
+            placeholder: placeholder,
+            leadingIcon: leadingIcon,
+            trailingIcon: trailingIcon,
+            prefix: prefix,
+            suffix: suffix,
+            supportingText: supportingText
+        )
+    }
 
     /// - Parameters:
     ///   - spokenName: What VoiceOver calls a field with neither a label nor a placeholder.
     ///   - spokenHint: Read after the supporting text, and not drawn.
     init(
-        appearance: ExpressiveTextFieldAppearance = ExpressiveTextFieldAppearance(),
+        appearance: ExpressiveTextFieldAppearance,
         isEmpty: Bool,
-        isFocused: Bool,
+        isFocused: Bool?,
         isError: Bool = false,
         errorMessage: LocalizedStringResource = "Invalid input",
         lineLimits: ExpressiveTextFieldLineLimits = .singleLine,
+        isField: Bool = true,
         spokenName: Text? = nil,
         spokenHint: Text? = nil,
-        @ViewBuilder field: () -> Field,
+        @ViewBuilder input: () -> Input,
         @ViewBuilder label: () -> Label = { EmptyView() },
         @ViewBuilder placeholder: () -> Placeholder = { EmptyView() },
         @ViewBuilder leadingIcon: () -> LeadingIcon = { EmptyView() },
@@ -101,13 +176,14 @@ struct ExpressiveTextFieldDecoration<
     ) {
         self.appearance = appearance
         self.isEmpty = isEmpty
-        self.isFocused = isFocused
+        givenFocus = isFocused
         self.isError = isError
         self.errorMessage = errorMessage
         self.lineLimits = lineLimits
+        self.isField = isField
         self.spokenName = spokenName
         self.spokenHint = spokenHint
-        self.field = field()
+        self.input = input()
         self.label = label()
         self.placeholder = placeholder()
         self.leadingIcon = leadingIcon()
@@ -121,8 +197,9 @@ struct ExpressiveTextFieldDecoration<
             wrappedValue: 1, relativeTo: ExpressiveTypography()[keyPath: appearance.textStyle].relativeTo
         )
         let targets = ExpressiveTextFieldTargets(
-            phase: ExpressiveTextFieldPhase(isFocused: isFocused, isEmpty: isEmpty),
-            expandsLabel: !expressiveIsEmpty(self.label) && appearance.resolvedLabelPosition.expands
+            phase: ExpressiveTextFieldPhase(isFocused: isFocused ?? false, isEmpty: isEmpty),
+            expandsLabel: !expressiveIsEmpty(self.label) && appearance.resolvedLabelPosition.expands,
+            appearance: appearance
         )
         _labelProgress = State(initialValue: targets.labelProgress)
         _placeholderOpacity = State(initialValue: targets.placeholderOpacity)
@@ -130,13 +207,15 @@ struct ExpressiveTextFieldDecoration<
         _indicatorThickness = State(initialValue: targets.indicatorThickness)
     }
 
+    private var isFocused: Bool { givenFocus ?? ownFocus }
     private var hasLabel: Bool { !expressiveIsEmpty(label) }
     private var position: ExpressiveTextFieldLabelPosition { appearance.resolvedLabelPosition }
     private var targets: ExpressiveTextFieldTargets {
         ExpressiveTextFieldTargets(
             phase: ExpressiveTextFieldPhase(isFocused: isFocused, isEmpty: isEmpty),
             expandsLabel: hasLabel && position.expands,
-            isEnabled: isEnabled
+            isEnabled: isEnabled,
+            appearance: appearance
         )
     }
 
@@ -165,19 +244,38 @@ struct ExpressiveTextFieldDecoration<
         return geometry
     }
 
-    var body: some View {
+    public var body: some View {
         let style = typography[keyPath: appearance.textStyle]
         let line = ExpressiveTextFieldLine(style, scale: textScale)
         let palette = palette
         let geometry = geometry
 
-        ExpressiveTextFieldLayout(geometry: geometry, line: line, lines: lineLimits.range) {
+        ExpressiveTextFieldLayout(geometry: geometry, line: line, lines: lineLimits.range, isField: isField) {
             // Where the container goes. It is drawn behind, once the label has been measured.
             Color.clear
                 .anchorPreference(key: ExpressiveTextFieldAnchors.self, value: .bounds) {
                     ExpressiveTextFieldAnchors.Value(container: $0)
                 }
                 .expressiveTextFieldSlot(.container)
+
+            // First, as that is how a button around the field is read.
+            if hasLabel {
+                ExpressiveTextFieldLabelText(content: label, progress: labelProgress)
+                    .expressiveContentColor(palette.label)
+                    .animation(motion.fastEffects, value: palette.label)
+                    .anchorPreference(key: ExpressiveTextFieldAnchors.self, value: .bounds) {
+                        ExpressiveTextFieldAnchors.Value(label: $0)
+                    }
+                    .allowsHitTesting(false)
+                    .modifier(
+                        ExpressiveTextFieldLabelSemantics(
+                            isReadWithTheField: isField && !isNamedByItsLabel,
+                            error: isError && !isField ? Text(errorMessage) : nil,
+                            words: expressiveText(in: label), namespace: namespace
+                        )
+                    )
+                    .expressiveTextFieldSlot(.label)
+            }
 
             if !expressiveIsEmpty(leadingIcon) {
                 icon(leadingIcon, color: palette.leadingIcon).expressiveTextFieldSlot(.leading)
@@ -197,12 +295,15 @@ struct ExpressiveTextFieldDecoration<
                     .expressiveContentColor(palette.placeholder)
                     .opacity(placeholderOpacity)
                     .allowsHitTesting(false)
-                    .accessibilityHidden(expressiveText(in: placeholder) != nil)
+                    .expressiveAccessibilityHidden(isReadWithTheField(placeholder))
                     .transition(.identity)
                     .expressiveTextFieldSlot(.placeholder)
             }
 
-            field
+            input
+                .textFieldStyle(.plain)
+                .lineLimit(lineLimits == .singleLine ? 1...1 : 1...Int.max)
+                .modifier(ExpressiveTextFieldFocus(isFocused: givenFocus == nil ? $ownFocus : nil))
                 .font(style.font(scale: textScale))
                 .lineSpacing(line.spacing)
                 .foregroundStyle(palette.text)
@@ -212,22 +313,10 @@ struct ExpressiveTextFieldDecoration<
                 .clipShape(ExpressiveTextFieldClip(lineHeight: line.height))
                 .expressiveTextFieldSlot(.field)
 
-            if hasLabel {
-                ExpressiveTextFieldLabelText(content: label, progress: labelProgress)
-                    .expressiveContentColor(palette.label)
-                    .animation(motion.fastEffects, value: palette.label)
-                    .anchorPreference(key: ExpressiveTextFieldAnchors.self, value: .bounds) {
-                        ExpressiveTextFieldAnchors.Value(label: $0)
-                    }
-                    .allowsHitTesting(false)
-                    .modifier(ExpressiveTextFieldLabelSemantics(isNamedByItsLabel: isNamedByItsLabel, namespace: namespace))
-                    .expressiveTextFieldSlot(.label)
-            }
-
             if !expressiveIsEmpty(supportingText) {
                 slot(supportingText, \.bodySmall)
                     .expressiveContentColor(palette.supportingText)
-                    .accessibilityHidden(expressiveText(in: supportingText) != nil)
+                    .expressiveAccessibilityHidden(isReadWithTheField(supportingText))
                     .expressiveTextFieldSlot(.supporting)
             }
         }
@@ -252,6 +341,7 @@ struct ExpressiveTextFieldDecoration<
         // came with. Only the colours take their time, on springs of their own.
         .animation(nil, value: look)
         .expressiveMovesAsOne()
+        .modifier(ExpressiveTextFieldTap(isFocused: givenFocus == nil ? $ownFocus : nil))
         .onChange(of: targets) { [targets] new in settle(from: targets, to: new) }
         .onChange(of: isError ? errorMessage : nil) { message in
             // Someone typing is not reading the field, so what has just gone wrong is said aloud.
@@ -299,15 +389,18 @@ struct ExpressiveTextFieldDecoration<
             .expressiveContentColor(color)
             .opacity(affixOpacity)
             .allowsHitTesting(false)
-            .accessibilityHidden(expressiveText(in: affix) != nil)
+            .expressiveAccessibilityHidden(isReadWithTheField(affix))
     }
 
     // MARK: Accessibility
 
     /// Android merges the whole field into one node. Here the words are read with the text they
     /// belong to, and the views they are drawn by are not read again. A slot that holds more than
-    /// text speaks for itself.
-    ///
+    /// text speaks for itself, and around an input that is no field they all do.
+    private func isReadWithTheField<Slot: View>(_ slot: Slot) -> Bool {
+        isField && expressiveText(in: slot) != nil
+    }
+
     /// The name says what the field is for and, in error, what is wrong with it. The supporting text
     /// is the hint, and so is a placeholder in a field that has a label.
     private var semantics: ExpressiveTextFieldSemantics<Label> {
@@ -320,6 +413,7 @@ struct ExpressiveTextFieldDecoration<
                 expressiveText(in: prefix), expressiveText(in: suffix), isError ? Text(errorMessage) : nil,
             ],
             hint: [expressiveText(in: supportingText), isPlaceholderSeen ? placeholder : nil, spokenHint],
+            isField: isField,
             namespace: namespace
         )
     }
@@ -380,7 +474,10 @@ struct ExpressiveTextFieldTargets: Equatable {
 
     /// `expandsLabel` is `showExpandedLabel`: there is a label, and it lies over the text while the
     /// field is empty.
-    init(phase: ExpressiveTextFieldPhase, expandsLabel: Bool, isEnabled: Bool = true) {
+    init(
+        phase: ExpressiveTextFieldPhase, expandsLabel: Bool, isEnabled: Bool = true,
+        appearance: ExpressiveTextFieldAppearance = ExpressiveTextFieldAppearance()
+    ) {
         let isExpanded = phase == .unfocusedEmpty && expandsLabel
         self.phase = phase
         self.isEnabled = isEnabled
@@ -388,8 +485,8 @@ struct ExpressiveTextFieldTargets: Equatable {
         placeholderOpacity = isExpanded || phase == .unfocusedNotEmpty ? 0 : 1
         affixOpacity = isExpanded ? 0 : 1
         indicatorThickness = phase == .focused && isEnabled
-            ? ExpressiveTextFieldMetrics.focusedIndicatorThickness
-            : ExpressiveTextFieldMetrics.unfocusedIndicatorThickness
+            ? appearance.focusedIndicatorThickness
+            : appearance.indicatorThickness
     }
 }
 
@@ -491,6 +588,28 @@ private struct ExpressiveTextFieldCutout: ViewModifier, Animatable {
     }
 }
 
+/// Follows the focus of an input that nobody else does it for.
+private struct ExpressiveTextFieldFocus: ViewModifier {
+    let isFocused: FocusState<Bool>.Binding?
+
+    func body(content: Content) -> some View {
+        if let isFocused { content.focused(isFocused) } else { content }
+    }
+}
+
+/// Focuses that input on a tap beside it. A field that is told about its focus leaves taps to whoever does.
+private struct ExpressiveTextFieldTap: ViewModifier {
+    let isFocused: FocusState<Bool>.Binding?
+
+    func body(content: Content) -> some View {
+        if let isFocused {
+            content.contentShape(Rectangle()).onTapGesture { isFocused.wrappedValue = true }
+        } else {
+            content
+        }
+    }
+}
+
 /// Keeps the text of a field with next to no room off what is beside it. The platform ends a line that
 /// is too long in an ellipsis, and draws all of it over its neighbours where not even that fits.
 private struct ExpressiveTextFieldClip: Shape {
@@ -526,10 +645,13 @@ private struct ExpressiveTextFieldSemantics<Label: View>: ViewModifier {
     let label: Label?
     let name: [Text?]
     let hint: [Text?]
+    let isField: Bool
     let namespace: Namespace.ID
 
     func body(content: Content) -> some View {
-        if let label {
+        if !isField {
+            content.accessibilityLabeledPair(role: .content, id: ExpressiveTextFieldSlot.field, in: namespace)
+        } else if let label {
             if #available(iOS 18.0, macOS 15.0, *) {
                 content
                     .accessibilityLabel { _ in
@@ -559,19 +681,35 @@ private struct ExpressiveTextFieldSemantics<Label: View>: ViewModifier {
 }
 
 /// A label that is only words is read as part of the field. One that is more — with a button in it,
-/// say — is an element of its own that the platform pairs with the field.
+/// say — is an element of its own that the platform pairs with the field, and so is the label of an input
+/// that is no field.
 private struct ExpressiveTextFieldLabelSemantics: ViewModifier {
-    let isNamedByItsLabel: Bool
+    let isReadWithTheField: Bool
+    let error: Text?
+    let words: Text?
     let namespace: Namespace.ID
 
     func body(content: Content) -> some View {
-        if isNamedByItsLabel {
-            content.accessibilityLabeledPair(role: .label, id: ExpressiveTextFieldSlot.field, in: namespace)
-        } else {
+        if isReadWithTheField {
             content.accessibilityHidden(true)
+        } else if let words {
+            pair(content.accessibilityLabel(error.map { Text("\(words), \($0)") } ?? words))
+        } else {
+            pair(content)
         }
     }
+
+    private func pair<Label: View>(_ label: Label) -> some View {
+        label.accessibilityLabeledPair(role: .label, id: ExpressiveTextFieldSlot.field, in: namespace)
+    }
 }
+
+/// An input that is a single field, whatever it has been told to do since.
+private protocol ExpressiveSingleField {}
+extension TextField: ExpressiveSingleField {}
+extension SecureField: ExpressiveSingleField {}
+extension TextEditor: ExpressiveSingleField {}
+extension ModifiedContent: ExpressiveSingleField where Content: ExpressiveSingleField {}
 
 // MARK: - Text in the slots
 
