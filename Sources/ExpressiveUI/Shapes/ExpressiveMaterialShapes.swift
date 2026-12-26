@@ -432,7 +432,7 @@ public enum ExpressiveMaterialShapes {
 
 extension ExpressiveMaterialShapes {
     /// One vertex as `MaterialShapes` publishes it: a position, a corner radius, and a smoothing.
-    typealias Figure = (x: Double, y: Double, radius: Double, smoothing: Double)
+    typealias Figure = (x: Float, y: Float, radius: Double, smoothing: Double)
 
     /// `MaterialShapes.customPolygon` — the figures repeated around the centre, then rounded.
     ///
@@ -476,9 +476,10 @@ extension ExpressiveMaterialShapes {
         guard mirroring else {
             return (0..<(figures.count * reps)).map { index in
                 let figure = figures[index % figures.count]
-                let turn = Double(index / figures.count) * 360 / Double(reps)
+                let degrees = Float(index / figures.count) * 360 / Float(reps)
+                let turn = Double(degrees / 360 * 2 * shapePi)
                 return (
-                    ShapePoint(figure.x, figure.y).rotated(byDegrees: turn, around: centre),
+                    ShapePoint(figure.x, figure.y).rotated(byRadians: turn, around: centre),
                     rounding(figure)
                 )
             }
@@ -489,7 +490,7 @@ extension ExpressiveMaterialShapes {
         let angles = figures.map { (ShapePoint($0.x, $0.y) - centre).angleDegrees }
         let distances = figures.map { (ShapePoint($0.x, $0.y) - centre).length }
         let actualReps = reps * 2
-        let sectionAngle = 360.0 / Double(actualReps)
+        let sectionAngle = 360 / Float(actualReps)
 
         var result: [(point: ShapePoint, rounding: ExpressiveCornerRounding)] = []
         for rep in 0..<actualReps {
@@ -499,9 +500,9 @@ extension ExpressiveMaterialShapes {
                 // The point a reversed repeat ends on is the one the next repeat starts on, so it
                 // is dropped rather than emitted twice.
                 guard i > 0 || forwards else { continue }
-                let degrees = sectionAngle * Double(rep)
+                let degrees = sectionAngle * Float(rep)
                     + (forwards ? angles[i] : sectionAngle - angles[i] + 2 * angles[0])
-                let radians = degrees * .pi / 180
+                let radians = degrees / 360 * 2 * shapePi
                 result.append((
                     ShapePoint.radial(radius: distances[i], radians: radians) + centre,
                     rounding(figures[i])

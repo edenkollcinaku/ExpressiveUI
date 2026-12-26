@@ -8,7 +8,8 @@ import SwiftUI
 /// This is the type all of Material's shapes are expressed in. A polygon is a ring of vertices;
 /// each carries an ``ExpressiveCornerRounding`` saying how its corner is cut, and the result is
 /// stored as a list of cubic Bézier segments: three per rounded corner — a flanking curve, an arc,
-/// another flanking curve — and one straight run per edge between them.
+/// another flanking curve — and one straight run per edge between them. It also remembers which of
+/// them make up a corner, which is what ``ExpressiveMorph`` pairs two shapes up by.
 ///
 /// It conforms to `Shape`, so a polygon is usable anywhere SwiftUI wants one:
 ///
@@ -36,9 +37,15 @@ import SwiftUI
 /// aspect — put it in a square frame, or use `.aspectRatio(1, contentMode: .fit)`, to keep a heart
 /// from becoming a wide heart.
 public struct ExpressiveRoundedPolygon: Hashable, Sendable {
-    /// The outline, in order, as cubic segments. A sharp corner appears as a segment of zero
-    /// length sitting on the vertex.
+    /// The outline, in order, as cubic segments, each starting where the last one ended.
+    ///
+    /// It begins in the middle of the first corner's arc rather than at the edge of it, which is
+    /// where Android begins, and it leaves out segments of no length: a sharp corner is simply where
+    /// two edges meet.
     public let cubics: [ExpressiveCubic]
+
+    /// The corners and the edges between them, in turn.
+    let features: [ShapeFeature]
 
     let centrePoint: ShapePoint
 
@@ -47,8 +54,9 @@ public struct ExpressiveRoundedPolygon: Hashable, Sendable {
     /// shape like the arch is deliberately built off-centre.
     public var centre: CGPoint { centrePoint.cgPoint }
 
-    init(cubics: [ExpressiveCubic], centre: ShapePoint) {
-        self.cubics = cubics
+    init(features: [ShapeFeature], centre: ShapePoint) {
+        self.features = features
+        self.cubics = ShapeFeature.outline(of: features)
         self.centrePoint = centre
     }
 
@@ -109,7 +117,7 @@ public struct ExpressiveRoundedPolygon: Hashable, Sendable {
         // rounding each may take, and then how much of the smoothing. Rounding comes first and
         // smoothing only gets what rounding did not need, so a tight shape loses its squircle
         // before it loses its radius.
-        let cutAdjustments = (0..<count).map { index -> (round: Double, cut: Double) in
+        let cutAdjustments = (0..<count).map { index -> (round: Float, cut: Float) in
             let next = (index + 1) % count
             let wantedRoundCut = corners[index].expectedRoundCut + corners[next].expectedRoundCut
             let wantedCut = corners[index].expectedCut + corners[next].expectedCut
@@ -128,7 +136,7 @@ public struct ExpressiveRoundedPolygon: Hashable, Sendable {
         outline.reserveCapacity(count)
         for index in 0..<count {
             // One allowance per side of the corner: the edge coming in, then the edge going out.
-            let allowed = (0...1).map { side -> Double in
+            let allowed = (0...1).map { side -> Float in
                 let adjustment = cutAdjustments[(index + count - 1 + side) % count]
                 let corner = corners[index]
                 return corner.expectedRoundCut * adjustment.round
@@ -138,19 +146,22 @@ public struct ExpressiveRoundedPolygon: Hashable, Sendable {
         }
 
         // The corners, with a straight run joining each to the next.
-        var cubics: [ExpressiveCubic] = []
+        var features: [ShapeFeature] = []
         for index in 0..<count {
-            cubics.append(contentsOf: outline[index])
-            guard let from = outline[index].last, let to = outline[(index + 1) % count].first else { continue }
-            cubics.append(.straightLine(from.end, to.start))
+            let next = (index + 1) % count
+            let arriving = points[index] - points[(index + count - 1) % count]
+            let leaving = points[next] - points[index]
+            features.append(.corner(outline[index], isConvex: arriving.turnsClockwise(to: leaving)))
+            guard let from = outline[index].last, let to = outline[next].first else { continue }
+            features.append(.edge(.straightLine(from.end, to.start)))
         }
 
         let resolvedCentre = centre ?? ShapePoint(
-            points.reduce(0.0) { $0 + $1.x } / Double(count),
-            points.reduce(0.0) { $0 + $1.y } / Double(count)
+            points.reduce(0) { $0 + $1.x } / Float(count),
+            points.reduce(0) { $0 + $1.y } / Float(count)
         )
 
-        self.init(cubics: cubics, centre: resolvedCentre)
+        self.init(features: features, centre: resolvedCentre)
     }
 
     // MARK: - Factories
@@ -167,7 +178,7 @@ public struct ExpressiveRoundedPolygon: Hashable, Sendable {
         precondition(sides >= 3, "A polygon needs at least three vertices")
         let origin = ShapePoint(centre)
         let points = (0..<sides).map { index in
-            ShapePoint.radial(radius: radius, radians: .pi / Double(sides) * 2 * Double(index)) + origin
+            ShapePoint.radial(radius: Float(radius), radians: shapePi / Float(sides) * 2 * Float(index)) + origin
         }
         return ExpressiveRoundedPolygon(
             points: points,
@@ -189,10 +200,10 @@ public struct ExpressiveRoundedPolygon: Hashable, Sendable {
         centre: CGPoint = .zero
     ) -> ExpressiveRoundedPolygon {
         precondition(sides >= 3, "A circle needs at least three vertices")
-        let theta = Double.pi / Double(sides)
+        let theta = shapePi / Float(sides)
         return regular(
             sides: sides,
-            radius: radius / cos(theta),
+            radius: Double(Float(radius) / Float(cos(Double(theta)))),
             centre: centre,
             rounding: ExpressiveCornerRounding(radius: radius)
         )
@@ -210,10 +221,10 @@ public struct ExpressiveRoundedPolygon: Hashable, Sendable {
         centre: CGPoint = .zero
     ) -> ExpressiveRoundedPolygon {
         let origin = ShapePoint(centre)
-        let left = origin.x - width / 2
-        let top = origin.y - height / 2
-        let right = origin.x + width / 2
-        let bottom = origin.y + height / 2
+        let left = origin.x - Float(width) / 2
+        let top = origin.y - Float(height) / 2
+        let right = origin.x + Float(width) / 2
+        let bottom = origin.y + Float(height) / 2
         return ExpressiveRoundedPolygon(
             points: [
                 ShapePoint(right, bottom),
@@ -250,9 +261,9 @@ public struct ExpressiveRoundedPolygon: Hashable, Sendable {
         var points: [ShapePoint] = []
         points.reserveCapacity(pointsPerRadius * 2)
         for index in 0..<pointsPerRadius {
-            let step = Double.pi / Double(pointsPerRadius)
-            points.append(.radial(radius: radius, radians: step * 2 * Double(index)) + origin)
-            points.append(.radial(radius: innerRadius, radians: step * (2 * Double(index) + 1)) + origin)
+            let step = shapePi / Float(pointsPerRadius)
+            points.append(.radial(radius: Float(radius), radians: step * 2 * Float(index)) + origin)
+            points.append(.radial(radius: Float(innerRadius), radians: step * (2 * Float(index) + 1)) + origin)
         }
         return ExpressiveRoundedPolygon(
             points: points,
@@ -266,20 +277,20 @@ public struct ExpressiveRoundedPolygon: Hashable, Sendable {
 
     func transformed(_ transform: (ShapePoint) -> ShapePoint) -> ExpressiveRoundedPolygon {
         ExpressiveRoundedPolygon(
-            cubics: cubics.map { $0.transformed(transform) },
+            features: features.map { $0.transformed(transform) },
             centre: transform(centrePoint)
         )
     }
 
     /// The same shape, scaled about the origin.
     public func scaled(x: Double, y: Double) -> ExpressiveRoundedPolygon {
-        transformed { ShapePoint($0.x * x, $0.y * y) }
+        transformed { ShapePoint($0.x * Float(x), $0.y * Float(y)) }
     }
 
     /// The same shape, turned `degrees` clockwise about its ``centre``.
     ///
-    /// This is what Android's `startAngle` does: the outline begins drawing somewhere else around
-    /// the shape, which for a shape with a definite orientation means turning it.
+    /// Not to be confused with a start angle, which turns a shape until its outline *begins* at a
+    /// given angle, however far that is: see ``path(startAngle:)``.
     public func rotated(byDegrees degrees: Double) -> ExpressiveRoundedPolygon {
         guard degrees != 0 else { return self }
         let origin = centrePoint
@@ -292,7 +303,7 @@ public struct ExpressiveRoundedPolygon: Hashable, Sendable {
     /// Material's shapes are all stored this way, which is what makes them interchangeable: a
     /// component can swap one for another without the thing it draws changing size.
     public func normalized() -> ExpressiveRoundedPolygon {
-        let bounds = approximateBounds()
+        let bounds = cubics.controlBounds()
         let width = bounds.maxX - bounds.minX
         let height = bounds.maxY - bounds.minY
         let side = Swift.max(width, height)
@@ -311,31 +322,157 @@ public struct ExpressiveRoundedPolygon: Hashable, Sendable {
     /// ``normalized()`` is defined in terms of it upstream, so using the tight box would place
     /// Material's own shapes a fraction differently from Android's.
     public func approximateBounds() -> (minX: Double, minY: Double, maxX: Double, maxY: Double) {
-        var minX = Double.greatestFiniteMagnitude
-        var minY = Double.greatestFiniteMagnitude
-        var maxX = -Double.greatestFiniteMagnitude
-        var maxY = -Double.greatestFiniteMagnitude
-        for cubic in cubics {
-            let bounds = cubic.approximateBounds()
-            minX = Swift.min(minX, bounds.minX)
-            minY = Swift.min(minY, bounds.minY)
-            maxX = Swift.max(maxX, bounds.maxX)
-            maxY = Swift.max(maxY, bounds.maxY)
-        }
-        guard minX <= maxX else { return (0, 0, 0, 0) }
-        return (minX, minY, maxX, maxY)
+        let bounds = cubics.controlBounds()
+        return (Double(bounds.minX), Double(bounds.minY), Double(bounds.maxX), Double(bounds.maxY))
+    }
+
+    /// The square, about ``centre``, that holds the shape however it is turned —
+    /// `RoundedPolygon.calculateMaxBounds`.
+    ///
+    /// Something that spins a shape needs this rather than ``approximateBounds()``, or the shape
+    /// leaves its box a quarter of the way round.
+    public func maxBounds() -> (minX: Double, minY: Double, maxX: Double, maxY: Double) {
+        let reach = Double(cubics.reduce(0) { furthest, cubic in
+            Swift.max(
+                furthest,
+                (cubic.start - centrePoint).lengthSquared,
+                (cubic.location(at: 0.5) - centrePoint).lengthSquared
+            )
+        }.squareRoot())
+        let (x, y) = (Double(centrePoint.x), Double(centrePoint.y))
+        return (x - reach, y - reach, x + reach, y + reach)
     }
 
     /// The outline in the polygon's own coordinates.
     public func path() -> Path {
-        var path = Path()
-        guard let first = cubics.first else { return path }
-        path.move(to: first.anchor0)
-        for cubic in cubics where !cubic.isZeroLength {
-            path.addCurve(to: cubic.anchor1, control1: cubic.control0, control2: cubic.control1)
+        Path(outline: cubics)
+    }
+
+    /// The outline in the polygon's own coordinates, turned about its ``centre`` until it begins at
+    /// `startAngle` — `RoundedPolygon.toPath(startAngle)`.
+    ///
+    /// The angle is in degrees clockwise from the trailing edge, so 270 begins at the top. It
+    /// matters when the outline is drawn part of the way round, with `trim(from:to:)` say. As on
+    /// Android, 0 means the shape is left as it is rather than turned to begin at the trailing edge.
+    public func path(startAngle: Double) -> Path {
+        Path(outline: cubics.turned(toStartAt: startAngle, around: centrePoint))
+    }
+
+    /// The polygon as a shape that begins drawing at `startAngle` and fills its frame —
+    /// `RoundedPolygon.toShape(startAngle)`.
+    public func shape(startAngle: Double) -> some Shape {
+        ExpressiveOutlineShape(outline: cubics.turned(toStartAt: startAngle, around: centrePoint))
+    }
+}
+
+/// An outline in the unit square, as a shape that fills its frame.
+struct ExpressiveOutlineShape: Shape {
+    let outline: [ExpressiveCubic]
+
+    func path(in rect: CGRect) -> Path {
+        Path(outline: outline.filling(rect))
+    }
+}
+
+extension Path {
+    init(outline cubics: [ExpressiveCubic]) {
+        self.init()
+        guard let first = cubics.first else { return }
+        move(to: first.anchor0)
+        for cubic in cubics {
+            addCurve(to: cubic.anchor1, control1: cubic.control0, control2: cubic.control1)
         }
-        path.closeSubpath()
-        return path
+        closeSubpath()
+    }
+}
+
+extension Array where Element == ExpressiveCubic {
+    /// The outline turned about `pivot` until it starts at `angle` degrees. An angle of 0 is
+    /// Compose's way of asking for no turn at all.
+    func turned(toStartAt angle: Double, around pivot: ShapePoint) -> [ExpressiveCubic] {
+        guard angle != 0, let first else { return self }
+        let turn = angle - Double((first.start - pivot).angleDegrees)
+        return map { $0.transformed { $0.rotated(byDegrees: turn, around: pivot) } }
+    }
+
+    /// The unit square mapped onto `rect`, and the outline then centred on it.
+    ///
+    /// It is centred by the box around its control points and not by the tighter one around its
+    /// curves, because that is the box Android's `Path.getBounds` gives. They differ enough to see
+    /// on a shape that is not the same on both sides, such as the pentagon.
+    func filling(_ rect: CGRect) -> [ExpressiveCubic] {
+        guard rect.width > 0, rect.height > 0 else { return [] }
+        let scaled = map { cubic in
+            cubic.transformed { ShapePoint($0.x * Float(rect.width), $0.y * Float(rect.height)) }
+        }
+        let box = scaled.controlBounds()
+        let offset = ShapePoint(
+            Float(rect.midX) - (box.minX + box.maxX) / 2,
+            Float(rect.midY) - (box.minY + box.maxY) / 2
+        )
+        return scaled.map { $0.transformed { $0 + offset } }
+    }
+
+    /// The box around every anchor and control point.
+    func controlBounds() -> (minX: Float, minY: Float, maxX: Float, maxY: Float) {
+        guard let first = first?.approximateBounds() else { return (0, 0, 0, 0) }
+        return dropFirst().reduce(first) { box, cubic in
+            let bounds = cubic.approximateBounds()
+            return (
+                Swift.min(box.minX, bounds.minX), Swift.min(box.minY, bounds.minY),
+                Swift.max(box.maxX, bounds.maxX), Swift.max(box.maxY, bounds.maxY)
+            )
+        }
+    }
+}
+
+/// A corner of a polygon, or the edge between two of them — `androidx.graphics.shapes.Feature`.
+enum ShapeFeature: Hashable, Sendable {
+    /// The curves of one corner, and whether it points out of the shape or into it.
+    case corner([ExpressiveCubic], isConvex: Bool)
+    case edge(ExpressiveCubic)
+
+    var cubics: [ExpressiveCubic] {
+        switch self {
+        case .corner(let cubics, _): return cubics
+        case .edge(let cubic): return [cubic]
+        }
+    }
+
+    func transformed(_ transform: (ShapePoint) -> ShapePoint) -> ShapeFeature {
+        switch self {
+        case .corner(let cubics, let isConvex):
+            return .corner(cubics.map { $0.transformed(transform) }, isConvex: isConvex)
+        case .edge(let cubic):
+            return .edge(cubic.transformed(transform))
+        }
+    }
+
+    /// The features laid end to end: starting halfway round the first corner, without the segments
+    /// that have no length, and closing exactly on the point it started from.
+    static func outline(of features: [ShapeFeature]) -> [ExpressiveCubic] {
+        guard let first = features.first?.cubics else { return [] }
+
+        let ordered: [ExpressiveCubic]
+        if first.count == 3 {
+            let (arriving, leaving) = first[1].split(at: 0.5)
+            ordered = [leaving, first[2]] + features.dropFirst().flatMap(\.cubics) + [first[0], arriving]
+        } else {
+            ordered = features.flatMap(\.cubics)
+        }
+
+        var outline: [ExpressiveCubic] = []
+        for cubic in ordered {
+            if !cubic.isZeroLength {
+                outline.append(cubic)
+            } else if !outline.isEmpty {
+                outline[outline.count - 1].end = cubic.end
+            }
+        }
+        if let start = outline.first?.start {
+            outline[outline.count - 1].end = start
+        }
+        return outline
     }
 }
 
@@ -346,17 +483,7 @@ extension ExpressiveRoundedPolygon: Shape {
     /// oblong frame is stretched to it rather than fitted inside it, which is what Android's
     /// `RoundedPolygon.toShape` does. The result is then centred on the rect.
     public func path(in rect: CGRect) -> Path {
-        guard rect.width > 0, rect.height > 0 else { return Path() }
-        var path = path().applying(
-            CGAffineTransform(scaleX: rect.width, y: rect.height)
-        )
-        let bounds = path.boundingRect
-        guard !bounds.isEmpty else { return path }
-        path = path.offsetBy(
-            dx: rect.midX - bounds.midX,
-            dy: rect.midY - bounds.midY
-        )
-        return path
+        Path(outline: cubics.filling(rect))
     }
 }
 
@@ -376,19 +503,19 @@ struct RoundedCorner {
     /// Unit vectors from the vertex out along its two edges.
     private let toPrevious: ShapePoint
     private let toNext: ShapePoint
-    private let cornerRadius: Double
-    private let smoothing: Double
-    private let cosAngle: Double
-    private let sinAngle: Double
+    private let cornerRadius: Float
+    private let smoothing: Float
+    private let cosAngle: Float
+    private let sinAngle: Float
 
     /// How far back along each edge the arc alone wants to start.
     ///
     /// From `tan(A/2) = sin A / (1 + cos A)` and `tan(A/2) = radius / cut`: the cut is where the
     /// circle of the given radius, sitting in the corner, touches the edge.
-    let expectedRoundCut: Double
+    let expectedRoundCut: Float
 
     /// How far back the arc *and* its smoothing want to start. Smoothing of 1 doubles the reach.
-    var expectedCut: Double { (1 + smoothing) * expectedRoundCut }
+    var expectedCut: Float { (1 + smoothing) * expectedRoundCut }
 
     init(previous: ShapePoint, vertex: ShapePoint, next: ShapePoint, rounding: ExpressiveCornerRounding) {
         self.previous = previous
@@ -416,8 +543,8 @@ struct RoundedCorner {
         let unitNext = toNextEdge / nextLength
         self.toPrevious = unitPrevious
         self.toNext = unitNext
-        self.cornerRadius = rounding.radius
-        self.smoothing = rounding.smoothing
+        self.cornerRadius = Float(rounding.radius)
+        self.smoothing = Float(rounding.smoothing)
 
         let cosine = unitPrevious.dot(unitNext)
         let sine = Swift.max(1 - cosine * cosine, 0).squareRoot()
@@ -430,7 +557,7 @@ struct RoundedCorner {
     ///
     /// Three curves when the corner is smoothed, one arc when it is not, and a zero-length segment
     /// parked on the vertex when it is sharp or has been squeezed to nothing.
-    func cubics(allowedCut0: Double, allowedCut1: Double) -> [ExpressiveCubic] {
+    func cubics(allowedCut0: Float, allowedCut1: Float) -> [ExpressiveCubic] {
         // The radius is set by the tighter of the two sides; the looser side's slack goes to
         // smoothing rather than to a bigger arc, so the corner stays symmetric.
         let allowedCut = Swift.min(allowedCut0, allowedCut1)
@@ -479,7 +606,7 @@ struct RoundedCorner {
     }
 
     /// Smoothing is whatever the edge has left once the arc has been served.
-    private func actualSmoothing(allowedCut: Double) -> Double {
+    private func actualSmoothing(allowedCut: Float) -> Float {
         if allowedCut > expectedCut {
             return smoothing
         } else if allowedCut > expectedRoundCut {
@@ -496,20 +623,20 @@ struct RoundedCorner {
     /// smoothing of 1 it lands halfway round, where the curve from the other side lands too, and
     /// the arc between them has nothing left to cover.
     private func flankingCurve(
-        actualRoundCut: Double,
-        smoothing: Double,
+        actualRoundCut: Float,
+        smoothing: Float,
         sideStart: ShapePoint,
         touch: ShapePoint,
         otherTouch: ShapePoint,
         arcCentre: ShapePoint,
-        radius: Double
+        radius: Float
     ) -> ExpressiveCubic {
         let sideDirection = (sideStart - vertex).direction
-        let curveStart = vertex + sideDirection * (actualRoundCut * (1 + smoothing))
+        let curveStart = vertex + sideDirection * actualRoundCut * (1 + smoothing)
 
         // How much of the arc the flanking curves take over, approximated by walking the touch
         // point toward the midpoint between the two: none at a smoothing of 0, all of it at 1.
-        let target = interpolate(touch, (touch + otherTouch) / 2, by: smoothing)
+        let target = ShapePoint.interpolate(touch, (touch + otherTouch) / 2, by: smoothing)
         let curveEnd = arcCentre + (target - arcCentre).direction * radius
 
         // Land on the arc along its tangent, so there is no kink where the two meet.
@@ -522,13 +649,6 @@ struct RoundedCorner {
         let anchorStart = (curveStart + anchorEnd * 2) / 3
 
         return ExpressiveCubic(curveStart, anchorStart, anchorEnd, curveEnd)
-    }
-
-    private func interpolate(_ start: ShapePoint, _ end: ShapePoint, by fraction: Double) -> ShapePoint {
-        ShapePoint(
-            start.x + (end.x - start.x) * fraction,
-            start.y + (end.y - start.y) * fraction
-        )
     }
 
     /// Where two lines given as a point and a direction cross, or `nil` if they are parallel.

@@ -1,31 +1,35 @@
 import CoreGraphics
 import Foundation
 
-/// A point, in Double, with the arithmetic the rounding maths needs — `androidx.graphics.shapes`'
-/// internal `Point`.
+/// A point, with the arithmetic the rounding maths needs — `androidx.graphics.shapes`' internal
+/// `Point`.
 ///
 /// `CGPoint` would do, but every one of these operations appears several times inside the corner
 /// solver, and spelling them out there is what makes that code unreadable.
+///
+/// It is a `Float` because Android's is. Matching two symmetrical shapes for a morph comes down to
+/// ties, corners at the same distance either way, and it is the last bit of a `Float` that settles
+/// them. In `Double` the ties fall differently, and one morph in eight turns the other way.
 struct ShapePoint: Hashable {
-    var x: Double
-    var y: Double
+    var x: Float
+    var y: Float
 
-    init(_ x: Double, _ y: Double) {
+    init(_ x: Float, _ y: Float) {
         self.x = x
         self.y = y
     }
 
     init(_ point: CGPoint) {
-        self.x = Double(point.x)
-        self.y = Double(point.y)
+        self.x = Float(point.x)
+        self.y = Float(point.y)
     }
 
     static let zero = ShapePoint(0, 0)
 
-    var cgPoint: CGPoint { CGPoint(x: x, y: y) }
+    var cgPoint: CGPoint { CGPoint(x: Double(x), y: Double(y)) }
 
-    var length: Double { (x * x + y * y).squareRoot() }
-    var lengthSquared: Double { x * x + y * y }
+    var length: Float { lengthSquared.squareRoot() }
+    var lengthSquared: Float { x * x + y * y }
 
     /// The unit vector pointing this way. Zero length has no direction, so it reports zero rather
     /// than a NaN — Android's `directionVector` throws here, and every caller in this file has
@@ -40,19 +44,27 @@ struct ShapePoint: Hashable {
     /// line a point falls on.
     var rotated90: ShapePoint { ShapePoint(-y, x) }
 
-    func dot(_ other: ShapePoint) -> Double { x * other.x + y * other.y }
+    /// Whether the way from this direction to `other` is clockwise, on a screen where y runs down.
+    func turnsClockwise(to other: ShapePoint) -> Bool { x * other.y - y * other.x > 0 }
+
+    func dot(_ other: ShapePoint) -> Float { x * other.x + y * other.y }
 
     func rotated(byDegrees degrees: Double, around centre: ShapePoint = .zero) -> ShapePoint {
-        let radians = degrees * .pi / 180
+        rotated(byRadians: degrees * (.pi / 180), around: centre)
+    }
+
+    func rotated(byRadians radians: Double, around centre: ShapePoint = .zero) -> ShapePoint {
+        let sine = Float(sin(radians))
+        let cosine = Float(cos(radians))
         let offset = self - centre
         return ShapePoint(
-            offset.x * cos(radians) - offset.y * sin(radians),
-            offset.x * sin(radians) + offset.y * cos(radians)
+            offset.x * cosine - offset.y * sine,
+            offset.x * sine + offset.y * cosine
         ) + centre
     }
 
     /// The angle to this point from the origin, in degrees.
-    var angleDegrees: Double { atan2(y, x) * 180 / .pi }
+    var angleDegrees: Float { Float(atan2(Double(y), Double(x))) * 180 / shapePi }
 
     static func + (lhs: ShapePoint, rhs: ShapePoint) -> ShapePoint {
         ShapePoint(lhs.x + rhs.x, lhs.y + rhs.y)
@@ -62,23 +74,31 @@ struct ShapePoint: Hashable {
         ShapePoint(lhs.x - rhs.x, lhs.y - rhs.y)
     }
 
-    static func * (lhs: ShapePoint, rhs: Double) -> ShapePoint {
+    static func * (lhs: ShapePoint, rhs: Float) -> ShapePoint {
         ShapePoint(lhs.x * rhs, lhs.y * rhs)
     }
 
-    static func / (lhs: ShapePoint, rhs: Double) -> ShapePoint {
+    static func / (lhs: ShapePoint, rhs: Float) -> ShapePoint {
         ShapePoint(lhs.x / rhs, lhs.y / rhs)
     }
 
     /// A point at `radius` from the origin, `radians` round from the trailing edge.
-    static func radial(radius: Double, radians: Double) -> ShapePoint {
-        ShapePoint(cos(radians) * radius, sin(radians) * radius)
+    static func radial(radius: Float, radians: Float) -> ShapePoint {
+        ShapePoint(Float(cos(Double(radians))), Float(sin(Double(radians)))) * radius
+    }
+
+    static func interpolate(_ start: ShapePoint, _ end: ShapePoint, by fraction: Float) -> ShapePoint {
+        start * (1 - fraction) + end * fraction
     }
 }
 
 /// Two points are the same within this distance. `androidx.graphics.shapes`' `DistanceEpsilon`,
 /// chosen there so the error stays under a pixel on any sensible display.
-let shapeDistanceEpsilon = 1e-4
+let shapeDistanceEpsilon: Float = 1e-4
+
+/// Pi, rounded to the nearest `Float` as Kotlin does. Swift's own `Float.pi` is rounded towards
+/// zero and is one step smaller.
+let shapePi = Float(Double.pi)
 
 /// One cubic Bézier segment of a polygon's outline — `androidx.graphics.shapes.Cubic`.
 ///
@@ -116,15 +136,34 @@ public struct ExpressiveCubic: Hashable, Sendable {
 
     /// The point `fraction` of the way along, by de Casteljau.
     public func point(at fraction: Double) -> CGPoint {
-        let t = Swift.min(Swift.max(fraction, 0), 1)
+        location(at: Float(Swift.min(Swift.max(fraction, 0), 1))).cgPoint
+    }
+
+    func location(at t: Float) -> ShapePoint {
         let u = 1 - t
-        let a = u * u * u
-        let b = 3 * u * u * t
-        let c = 3 * u * t * t
-        let d = t * t * t
-        return CGPoint(
-            x: a * start.x + b * startControl.x + c * endControl.x + d * end.x,
-            y: a * start.y + b * startControl.y + c * endControl.y + d * end.y
+        return start * (u * u * u)
+            + startControl * (3 * t * u * u)
+            + endControl * (3 * t * t * u)
+            + end * (t * t * t)
+    }
+
+    /// The curve cut in two at `t`, each half walking the same line as before.
+    func split(at t: Float) -> (ExpressiveCubic, ExpressiveCubic) {
+        let u = 1 - t
+        let middle = location(at: t)
+        return (
+            ExpressiveCubic(
+                start,
+                start * u + startControl * t,
+                start * (u * u) + startControl * (2 * u * t) + endControl * (t * t),
+                middle
+            ),
+            ExpressiveCubic(
+                middle,
+                startControl * (u * u) + endControl * (2 * u * t) + end * (t * t),
+                endControl * u + end * t,
+                end
+            )
         )
     }
 
@@ -146,14 +185,8 @@ public struct ExpressiveCubic: Hashable, Sendable {
     static func straightLine(_ from: ShapePoint, _ to: ShapePoint) -> ExpressiveCubic {
         ExpressiveCubic(
             from,
-            ShapePoint(
-                from.x + (to.x - from.x) / 3,
-                from.y + (to.y - from.y) / 3
-            ),
-            ShapePoint(
-                from.x + (to.x - from.x) * 2 / 3,
-                from.y + (to.y - from.y) * 2 / 3
-            ),
+            .interpolate(from, to, by: 1 / 3),
+            .interpolate(from, to, by: 2 / 3),
             to
         )
     }
@@ -175,10 +208,8 @@ public struct ExpressiveCubic: Hashable, Sendable {
         if cosine > 0.999 { return straightLine(from, to) }
 
         let radius = (from - centre).length
-        let control = radius * 4 / 3
-            * ((2 * (1 - cosine)).squareRoot() - (1 - cosine * cosine).squareRoot())
-            / (1 - cosine)
-            * (clockwise ? 1 : -1)
+        let bend = (2 * (1 - cosine)).squareRoot() - (1 - cosine * cosine).squareRoot()
+        let control = radius * 4 / 3 * bend / (1 - cosine) * (clockwise ? 1 : -1)
 
         return ExpressiveCubic(
             from,
@@ -191,7 +222,7 @@ public struct ExpressiveCubic: Hashable, Sendable {
     /// The box around the four points, which contains the curve without being the tightest box that
     /// does. `normalized()` is defined in terms of this looser figure, so it is the one to use for
     /// anything that has to agree with Material's published shapes.
-    func approximateBounds() -> (minX: Double, minY: Double, maxX: Double, maxY: Double) {
+    func approximateBounds() -> (minX: Float, minY: Float, maxX: Float, maxY: Float) {
         guard !isZeroLength else { return (start.x, start.y, start.x, start.y) }
         return (
             Swift.min(Swift.min(start.x, end.x), Swift.min(startControl.x, endControl.x)),

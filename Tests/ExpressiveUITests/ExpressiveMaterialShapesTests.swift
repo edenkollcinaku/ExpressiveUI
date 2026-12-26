@@ -32,8 +32,14 @@ final class ExpressiveMaterialShapesTests: XCTestCase {
         for (name, shape) in ExpressiveMaterialShapes.named {
             let bounds = shape.path(in: rect).boundingRect
             XCTAssertFalse(bounds.isEmpty, "\(name) drew nothing")
-            XCTAssertEqual(bounds.midX, rect.midX, accuracy: 0.5, "\(name) is off centre")
-            XCTAssertEqual(bounds.midY, rect.midY, accuracy: 0.5, "\(name) is off centre")
+            // The box around the control points is what Android centres, and all thirty-five land
+            // on the pixels they land on there. The curves of a lopsided shape, such as the
+            // arrow, sit up to a pixel or two to one side of it.
+            let steered = [bounds.midX - rect.midX, bounds.midY - rect.midY].map(abs).max() ?? 0
+            XCTAssertLessThan(steered, 1.6, "\(name) is off centre")
+            let box = shape.cubics.filling(rect).controlBounds()
+            XCTAssertEqual(Double(box.minX + box.maxX) / 2, rect.midX, accuracy: 0.001, "\(name) is off centre")
+            XCTAssertEqual(Double(box.minY + box.maxY) / 2, rect.midY, accuracy: 0.001, "\(name) is off centre")
             // Normalisation works from the box around the control points, which is a little
             // wider than the box around the curves they steer — so a shape sits just inside its
             // frame rather than exactly on it. Android draws them the same way.

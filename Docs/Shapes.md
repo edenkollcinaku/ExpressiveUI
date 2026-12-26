@@ -60,8 +60,11 @@ direction has room over. Two consequences:
 
 A drawn shape sits a hair inside its frame rather than exactly on it. Normalisation works from the
 box around the curves' control points, which is slightly wider than the box around the curves those
-points steer. Android has the same gap, and matching it is what keeps these shapes the size Google
-draws them.
+points steer. The same box is what is centred in the frame. Android does both, and matching it is
+what puts every one of the thirty-five on the same pixels.
+
+`approximateBounds()` gives that box, and `maxBounds()` the square a polygon stays inside however it
+is turned about its centre, which is the room to leave for one that spins.
 
 ## Building your own
 
@@ -81,6 +84,17 @@ with the same factories Android has — `.regular(sides:)`, `.circle(sides:)`, `
 `.star(pointsPerRadius:innerRadius:)` — and `.rotated(byDegrees:)`, `.scaled(x:y:)` and
 `.normalized()` to arrange the result. `cubics` gives the outline as Bézier segments if you want to
 draw or measure it yourself.
+
+An outline starts wherever its first corner is. That only matters to something drawn along it, such
+as a trimmed stroke, and `shape(startAngle:)` turns the polygon until it starts where you say, in
+degrees clockwise from the trailing edge:
+
+```swift
+ExpressiveMaterialShapes.cookie9Sided
+    .shape(startAngle: 270)
+    .trim(from: 0, to: progress)
+    .stroke(.tint, lineWidth: 4)
+```
 
 A corner radius is an **absolute distance in the polygon's own coordinates**, not a fraction. The
 factories build in a box from -1 to 1 about the origin, so a radius of `0.2` there is a tenth of the
@@ -120,5 +134,36 @@ shape.
 
 ## Morphing
 
-Tweening one shape into another is a separate problem, and only the loading indicator does it here.
-See [LoadingIndicator.md](LoadingIndicator.md).
+![Three pairs of shapes morphing into one another](Images/shapes-morph.png)
+
+Any shape turns into any other through an `ExpressiveMorph`:
+
+```swift
+private static let morph = ExpressiveMorph(
+    from: ExpressiveMaterialShapes.circle,
+    to: ExpressiveMaterialShapes.cookie9Sided
+)
+
+Self.morph
+    .shape(progress: isPlaying ? 1 : 0)
+    .fill(.tint)
+    .frame(width: 96, height: 96)
+    .animation(motion.defaultSpatial, value: isPlaying)
+```
+
+`shape(progress:)` is a SwiftUI `Shape` whose progress animates, so it can be filled, stroked or
+clipped to. A spring that overshoots carries the outline a little past where it was going, as it does
+on Android.
+
+Pairing two outlines up takes about a millisecond and drawing them takes next to nothing, so make a
+morph once and keep it, in a `static let` or in `@State`.
+
+It is a port of `androidx.graphics.shapes`' `Morph`. Every corner is paired with the nearest on the
+other shape that points the same way, in or out. The curves in between are cut until both outlines
+have the same number, and from there each point has one straight line to travel along. Shapes with
+different numbers of corners therefore open and close the ones left over, instead of wobbling through
+something that is neither.
+
+Give it normalised shapes: all of `ExpressiveMaterialShapes` are, and `.normalized()` does it for one
+of your own. `cubics(at:)` gives any moment of a morph as Bézier segments, and `path(at:)` as a
+`Path` in the unit square.
