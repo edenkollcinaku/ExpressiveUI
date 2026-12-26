@@ -148,6 +148,14 @@ final class ExpressiveButtonTests: XCTestCase {
         XCTAssertNil(Variant.text.elevation)
     }
 
+    /// The toggle buttons read the same tokens.
+    func testAToggleStandsAsHighAsItsButton() {
+        XCTAssertEqual(ExpressiveToggleButtonStyle.Variant.filled.elevation, Variant.filled.elevation)
+        XCTAssertEqual(ExpressiveToggleButtonStyle.Variant.tonal.elevation, Variant.tonal.elevation)
+        XCTAssertEqual(ExpressiveToggleButtonStyle.Variant.elevated.elevation, Variant.elevated.elevation)
+        XCTAssertNil(ExpressiveToggleButtonStyle.Variant.outlined.elevation)
+    }
+
     // MARK: - Size
 
     /// The container's height is a floor, and below 48 the button keeps the room around it that
