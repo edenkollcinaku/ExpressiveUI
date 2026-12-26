@@ -41,9 +41,12 @@ stands on (androidx.compose.foundation, androidx.compose.animation, android.widg
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselParallax.swift
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselState.swift
 
-Derived from androidx.compose.material3 (Menu, internal.MenuPosition):
+Derived from androidx.compose.material3 (Menu, internal.MenuPosition, Checkbox, RadioButton, Switch):
 
     Sources/ExpressiveUI/Components/Menu/ExpressiveMenuAnchorPosition.swift
+    Sources/ExpressiveUI/Components/Selection/ExpressiveCheckbox.swift
+    Sources/ExpressiveUI/Components/Selection/ExpressiveRadioButton.swift
+    Sources/ExpressiveUI/Components/Switch/ExpressiveSwitch.swift (thumb placement and colours)
 
 Derived from androidx.graphics.shapes:
 

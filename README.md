@@ -74,6 +74,8 @@ ContentView()
 | Carousel | `ExpressiveCarousel` | [Docs/Carousel.md](Docs/Carousel.md) |
 | Shapes | `ExpressiveMaterialShapes`, `ExpressiveRoundedPolygon` | [Docs/Shapes.md](Docs/Shapes.md) |
 | Switch | `.toggleStyle(.expressive)` | [Docs/Switch.md](Docs/Switch.md) |
+| Checkbox | `.toggleStyle(.expressiveCheckbox)`, `ExpressiveTriStateCheckbox` | [Docs/Checkbox.md](Docs/Checkbox.md) |
+| Radio button | `ExpressiveRadioGroup`, `ExpressiveRadioButton` | [Docs/RadioButton.md](Docs/RadioButton.md) |
 | FAB menu | `ExpressiveFABMenu` | [Docs/FABMenu.md](Docs/FABMenu.md) |
 | Button group | `ExpressiveButtonGroup`, `ExpressiveConnectedButtonGroup` | [Docs/ButtonGroup.md](Docs/ButtonGroup.md) |
 | Segmented buttons | `ExpressiveSegmentedButtons` | [Docs/SegmentedButtons.md](Docs/SegmentedButtons.md) |
@@ -93,7 +95,7 @@ ContentView()
 
 ![The five button variants, light and dark](Docs/Images/button-variants.png)
 
-![Multi-browse and uncontained carousels](Docs/Images/carousel-overview.png)
+![The three carousel layouts, in light and dark](Docs/Images/carousel-overview.png)
 
 ![The switch off and on, in light and dark](Docs/Images/switch-overview.png)
 
