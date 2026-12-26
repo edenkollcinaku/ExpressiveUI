@@ -5,8 +5,8 @@ import CoreGraphics
 ///
 /// A direct port of `androidx.compose.material3.carousel.Arrangement`. Carousel does not pick sizes
 /// and hope they fit: it generates candidate arrangements, fits each one to the available space by
-/// bending the small items first, then the medium ones, then — reluctantly — the large ones, and
-/// keeps whichever ended up bending the large item least.
+/// bending the small items first, then the medium ones and the large ones last, and keeps whichever
+/// ended up bending the large item least.
 struct CarouselArrangement: Equatable {
     let priority: Int
     let smallSize: CGFloat

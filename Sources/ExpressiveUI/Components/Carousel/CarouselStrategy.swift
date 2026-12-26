@@ -101,11 +101,7 @@ struct CarouselStrategy: Equatable {
 
     /// The keylines to use at `scrollOffset`: the default arrangement in the middle of the list, and
     /// an interpolation through the shift steps within one shift distance of either end.
-    func keylineList(
-        scrollOffset: CGFloat,
-        maxScrollOffset: CGFloat,
-        roundToNearestStep: Bool = false
-    ) -> CarouselKeylineList {
+    func keylineList(scrollOffset: CGFloat, maxScrollOffset: CGFloat) -> CarouselKeylineList {
         guard isValid else { return defaultKeylines }
 
         let positiveScrollOffset = max(0, scrollOffset)
@@ -169,26 +165,23 @@ struct CarouselStrategy: Equatable {
             lowerBounds = upperBounds
         }
 
-        if roundToNearestStep {
-            return steps[steppedInterpolation.rounded() == 0 ? fromStepIndex : toStepIndex]
-        }
-
         return lerp(steps[fromStepIndex], steps[toStepIndex], steppedInterpolation)
     }
 
     /// Where an item must come to rest to sit on a keyline. Items near either end snap to their own
     /// shift step rather than to the default focal keyline, which is what lets the first and last
-    /// items reach the edges.
+    /// items reach the edges. A port of `getSnapPositionOffset`, which rounds to whole pixels
+    /// because a pager lays its pages on them; nothing here has to.
     func snapPositionOffset(itemIndex: Int, itemCount: Int) -> CGFloat {
         guard isValid else { return 0 }
 
-        var offset = (defaultKeylines.firstFocal.unadjustedOffset - itemMainAxisSize / 2).rounded()
+        var offset = defaultKeylines.firstFocal.unadjustedOffset - itemMainAxisSize / 2
 
         if itemIndex <= startKeylineSteps.count - 1 {
             // Step lists run from the default arrangement outwards, so index from the end.
             let stepIndex = min(max(startKeylineSteps.count - 1 - itemIndex, 0), startKeylineSteps.count - 1)
             let startKeylines = startKeylineSteps[stepIndex]
-            offset = (startKeylines.firstFocal.unadjustedOffset - itemMainAxisSize / 2).rounded()
+            offset = startKeylines.firstFocal.unadjustedOffset - itemMainAxisSize / 2
         }
 
         let lastItemIndex = itemCount - 1
@@ -199,7 +192,7 @@ struct CarouselStrategy: Equatable {
                 endKeylineSteps.count - 1
             )
             let endKeylines = endKeylineSteps[stepIndex]
-            offset = (endKeylines.lastFocal.unadjustedOffset - itemMainAxisSize / 2).rounded()
+            offset = endKeylines.lastFocal.unadjustedOffset - itemMainAxisSize / 2
         }
 
         return offset
@@ -398,6 +391,9 @@ struct CarouselStrategy: Equatable {
         let numberOfNonAnchorKeylines = from.keylines.filter { !$0.isAnchor }.count
         guard numberOfNonAnchorKeylines > 0 else { return from }
         let sizeReduction = contentPadding / CGFloat(numberOfNonAnchorKeylines)
+        // A carousel narrower than its padding, on its way in or out of view say, has nothing to pay
+        // with, and an arrangement without a large item is not one.
+        guard from.firstFocal.size > abs(sizeReduction) else { return from }
 
         let newKeylines = carouselKeylineList(
             carouselMainAxisSize: carouselMainAxisSize,
@@ -410,8 +406,8 @@ struct CarouselStrategy: Equatable {
             }
         }
 
-        // Scroll space is unchanged by padding — items are still laid end to end at their full size
-        // — so the unadjusted offsets are put back as they were.
+        // Padding does not change scroll space, where items are still laid end to end at their full
+        // size, so the unadjusted offsets are put back as they were.
         return CarouselKeylineList(
             newKeylines.keylines.enumerated().map { index, keyline in
                 var copy = keyline

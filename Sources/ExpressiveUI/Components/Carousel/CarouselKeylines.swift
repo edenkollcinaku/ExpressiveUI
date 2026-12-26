@@ -14,7 +14,7 @@ enum CarouselDefaults {
 
 /// The multi-browse arrangement: large items, then one medium, then one small, all left-aligned.
 ///
-/// A port of `multiBrowseKeylineList`. The sizes are not chosen — they are searched for. A small
+/// A port of `multiBrowseKeylineList`. The sizes are searched for, not chosen. A small
 /// item wants to be a third of a large one, a medium item wants to be halfway between the two, and
 /// the arrangement that fills the viewport while bending the large item least is the one that wins.
 func multiBrowseKeylineList(
@@ -25,7 +25,7 @@ func multiBrowseKeylineList(
     minSmallItemSize: CGFloat = CarouselDefaults.minSmallItemSize,
     maxSmallItemSize: CGFloat = CarouselDefaults.maxSmallItemSize
 ) -> CarouselKeylineList {
-    guard carouselMainAxisSize != 0, preferredItemSize != 0 else { return .empty }
+    guard isLaidOut(carouselMainAxisSize, itemSize: preferredItemSize) else { return .empty }
 
     var smallCounts: [Int] = [1]
     let mediumCounts: [Int] = [1, 0]
@@ -45,7 +45,7 @@ func multiBrowseKeylineList(
         - maxSmallItemSize * CGFloat(smallCounts.max() ?? 0)
     let minLargeCount = max(1, Int(floor(minAvailableLargeSpace / targetLargeSize)))
     let maxLargeCount = Int(ceil(carouselMainAxisSize / targetLargeSize))
-    let largeCounts = (0...(maxLargeCount - minLargeCount)).map { maxLargeCount - $0 }
+    let largeCounts = (0...max(maxLargeCount - minLargeCount, 0)).map { maxLargeCount - $0 }
 
     var arrangement = CarouselArrangement.findLowestCost(
         availableSpace: carouselMainAxisSize,
@@ -107,7 +107,7 @@ func uncontainedKeylineList(
     itemSize: CGFloat,
     itemSpacing: CGFloat
 ) -> CarouselKeylineList {
-    guard carouselMainAxisSize != 0, itemSize != 0 else { return .empty }
+    guard isLaidOut(carouselMainAxisSize, itemSize: itemSize) else { return .empty }
 
     let largeItemSize = min(itemSize + itemSpacing, carouselMainAxisSize)
     let largeCount = max(1, Int(floor(carouselMainAxisSize / largeItemSize)))
@@ -142,6 +142,76 @@ func uncontainedKeylineList(
     )
 }
 
+/// The hero arrangement: large items with a small one either side of them, or one large and one
+/// small at the start of the viewport when it is not centred. A port of `heroKeylineList`.
+///
+/// Without a `preferredItemSize` the large item is after the whole viewport, and gets what the small
+/// ones leave it.
+func heroKeylineList(
+    carouselMainAxisSize: CGFloat,
+    preferredItemSize: CGFloat?,
+    itemSpacing: CGFloat,
+    itemCount: Int,
+    isCentered: Bool = false,
+    minSmallItemSize: CGFloat = CarouselDefaults.minSmallItemSize,
+    maxSmallItemSize: CGFloat = CarouselDefaults.maxSmallItemSize
+) -> CarouselKeylineList {
+    guard isLaidOut(carouselMainAxisSize, itemSize: preferredItemSize ?? carouselMainAxisSize) else {
+        return .empty
+    }
+
+    // Two items cannot have one of them in the middle.
+    let shouldCenter = isCentered && itemCount >= 3
+
+    var smallCount = itemCount <= 1 ? 0 : (shouldCenter ? 2 : 1)
+
+    let targetLargeSize = min(preferredItemSize ?? carouselMainAxisSize, carouselMainAxisSize)
+    let targetSmallSize = min(max(targetLargeSize / 3, minSmallItemSize), maxSmallItemSize)
+
+    // Below this there is no room for the small items and a large one a quarter bigger than them.
+    let fullscreenThreshold = minSmallItemSize * CGFloat(smallCount) + minSmallItemSize * 1.25
+    if carouselMainAxisSize < fullscreenThreshold {
+        smallCount = 0
+    }
+
+    let minAvailableLargeSpace = carouselMainAxisSize - minSmallItemSize * CGFloat(smallCount)
+    let minLargeCount = max(1, Int(floor(minAvailableLargeSpace / targetLargeSize)))
+    let maxLargeCount = Int(ceil(carouselMainAxisSize / targetLargeSize))
+    let largeCounts = (0...max(maxLargeCount - minLargeCount, 0)).map { maxLargeCount - $0 }
+
+    let arrangement = CarouselArrangement.findLowestCost(
+        availableSpace: carouselMainAxisSize,
+        itemSpacing: itemSpacing,
+        targetSmallSize: targetSmallSize,
+        minSmallSize: minSmallItemSize,
+        maxSmallSize: maxSmallItemSize,
+        smallCounts: [smallCount],
+        targetMediumSize: 0,
+        mediumCounts: [0],
+        targetLargeSize: targetLargeSize,
+        largeCounts: largeCounts
+    )
+    guard let arrangement else { return .empty }
+
+    let create = shouldCenter && itemCount >= arrangement.itemCount
+        ? createCenterAlignedKeylineList
+        : createLeftAlignedKeylineList
+    return create(
+        carouselMainAxisSize,
+        itemSpacing,
+        CarouselDefaults.anchorSize,
+        CarouselDefaults.anchorSize,
+        arrangement
+    )
+}
+
+/// A carousel with no room, or asked for items of no size, has no arrangement. A size under a point
+/// counts as none: the number of items it would take to fill the row has no useful limit. An item may be
+/// infinitely wide, which is as wide as the carousel.
+private func isLaidOut(_ carouselMainAxisSize: CGFloat, itemSize: CGFloat) -> Bool {
+    carouselMainAxisSize.isFinite && carouselMainAxisSize >= 1 && itemSize >= 1
+}
+
 /// Anchor, large items, medium items, small items, anchor — the order they appear in the viewport.
 func createLeftAlignedKeylineList(
     carouselMainAxisSize: CGFloat,
@@ -163,8 +233,31 @@ func createLeftAlignedKeylineList(
     }
 }
 
-/// Sizes the cut-off item so a third of it is hidden — and, if that leaves it too close to the large
-/// size to read as different, backs off to a fifth.
+/// Anchor, half the small items, half the medium ones, the large ones, and the other halves.
+func createCenterAlignedKeylineList(
+    carouselMainAxisSize: CGFloat,
+    itemSpacing: CGFloat,
+    leftAnchorSize: CGFloat,
+    rightAnchorSize: CGFloat,
+    arrangement: CarouselArrangement
+) -> CarouselKeylineList {
+    carouselKeylineList(
+        carouselMainAxisSize: carouselMainAxisSize,
+        itemSpacing: itemSpacing,
+        alignment: .center
+    ) { builder in
+        builder.add(size: leftAnchorSize, isAnchor: true)
+        for _ in 0..<(arrangement.smallCount / 2) { builder.add(size: arrangement.smallSize) }
+        for _ in 0..<(arrangement.mediumCount / 2) { builder.add(size: arrangement.mediumSize) }
+        for _ in 0..<arrangement.largeCount { builder.add(size: arrangement.largeSize) }
+        for _ in 0..<(arrangement.mediumCount / 2) { builder.add(size: arrangement.mediumSize) }
+        for _ in 0..<(arrangement.smallCount / 2) { builder.add(size: arrangement.smallSize) }
+        builder.add(size: rightAnchorSize, isAnchor: true)
+    }
+}
+
+/// Sizes the cut-off item so a third of it is hidden. If that leaves it too close to the large size to
+/// read as different, a fifth is.
 private func calculateMediumChildSize(
     minimumMediumSize: CGFloat,
     largeItemSize: CGFloat,

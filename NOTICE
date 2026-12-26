@@ -26,13 +26,20 @@ Kotlin to Swift and adapted to SwiftUI's layout and animation model, so none is 
 verbatim copy; where behaviour was deliberately left out or changed, the file's own
 documentation says so.
 
-Derived from androidx.compose.material3.carousel:
+Derived from androidx.compose.material3.carousel, and from the pager, fling and stretch it
+stands on (androidx.compose.foundation, androidx.compose.animation, android.widget.EdgeEffect):
 
     Sources/ExpressiveUI/Components/Carousel/CarouselArrangement.swift
     Sources/ExpressiveUI/Components/Carousel/CarouselKeyline.swift
     Sources/ExpressiveUI/Components/Carousel/CarouselKeylines.swift
+    Sources/ExpressiveUI/Components/Carousel/CarouselMetrics.swift
+    Sources/ExpressiveUI/Components/Carousel/CarouselMotion.swift
+    Sources/ExpressiveUI/Components/Carousel/CarouselScroller.swift
     Sources/ExpressiveUI/Components/Carousel/CarouselStrategy.swift
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarousel.swift (per-item layout)
+    Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselItemInfo.swift
+    Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselParallax.swift
+    Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselState.swift
 
 Derived from androidx.graphics.shapes:
 

@@ -107,4 +107,91 @@ final class CarouselStrategyTests: XCTestCase {
             ).isEmpty
         )
     }
+
+    /// The two widths `Docs/Carousel.md` gives as examples.
+    func testAPreferredWidthBendsToFillTheRow() {
+        func large(in width: CGFloat) -> CGFloat {
+            multiBrowseKeylineList(
+                carouselMainAxisSize: width,
+                preferredItemSize: 186,
+                itemSpacing: spacing,
+                itemCount: 10
+            ).firstFocal.size
+        }
+        XCTAssertEqual(large(in: 360), 186, accuracy: 0.01)
+        XCTAssertEqual(large(in: 402), 188.47, accuracy: 0.01)
+    }
+
+    // MARK: Hero
+
+    private func hero(
+        width: CGFloat = 402,
+        preferred: CGFloat? = nil,
+        itemCount: Int = 5,
+        isCentered: Bool = true
+    ) -> [CGFloat] {
+        heroKeylineList(
+            carouselMainAxisSize: width,
+            preferredItemSize: preferred,
+            itemSpacing: spacing,
+            itemCount: itemCount,
+            isCentered: isCentered
+        ).keylines.filter { !$0.isAnchor }.map(\.size)
+    }
+
+    func testCenteredHeroHasASmallItemEitherSide() {
+        XCTAssertEqual(hero(), [40, 306, 40])
+    }
+
+    func testAHeroWithoutTheRoomToCentreStartsAtTheLeadingEdge() {
+        XCTAssertEqual(hero(itemCount: 2), [354, 40], "two items cannot have one in the middle")
+        XCTAssertEqual(hero(itemCount: 1), [402])
+        XCTAssertEqual(hero(isCentered: false), [354, 40])
+    }
+
+    /// `minSmallItemSize * 2 + minSmallItemSize * 1.25` is 130.
+    func testANarrowHeroIsOneItemWide() {
+        XCTAssertEqual(hero(width: 129), [129])
+        XCTAssertEqual(hero(width: 131).count, 3)
+    }
+
+    func testAPreferredWidthPutsSeveralLargeItemsInTheMiddle() {
+        let sizes = hero(width: 840, preferred: 240)
+        XCTAssertEqual(sizes.first, sizes.last)
+        XCTAssertGreaterThan(sizes.dropFirst().dropLast().count, 1)
+        XCTAssertEqual(sizes.reduce(0, +) + spacing * CGFloat(sizes.count - 1), 840, accuracy: 0.01)
+    }
+
+    func testSizesThatAreNotSizesProduceNoKeylines() {
+        XCTAssertTrue(hero(width: .infinity).isEmpty)
+        for size in [CGFloat.nan, -10, 0] {
+            XCTAssertTrue(hero(width: size).isEmpty)
+            XCTAssertTrue(hero(preferred: size).isEmpty)
+            XCTAssertTrue(
+                uncontainedKeylineList(carouselMainAxisSize: 402, itemSize: size, itemSpacing: 8).isEmpty
+            )
+            XCTAssertTrue(
+                multiBrowseKeylineList(
+                    carouselMainAxisSize: 402,
+                    preferredItemSize: size,
+                    itemSpacing: 8,
+                    itemCount: 5
+                ).isEmpty
+            )
+        }
+    }
+    /// `.infinity` is how SwiftUI says as wide as possible, and `Dp.Infinity` how Compose does.
+    func testAnInfiniteWidthIsTheWidthOfTheCarousel() {
+        XCTAssertEqual(hero(preferred: .infinity), hero())
+        let uncontained = [CGFloat.infinity, 402].map {
+            uncontainedKeylineList(carouselMainAxisSize: 402, itemSize: $0, itemSpacing: 8)
+        }
+        XCTAssertEqual(uncontained[0], uncontained[1])
+        XCTAssertEqual(uncontained[0].firstFocal.size, 402)
+        let multiBrowse = [CGFloat.infinity, 402].map {
+            multiBrowseKeylineList(carouselMainAxisSize: 402, preferredItemSize: $0, itemSpacing: 8, itemCount: 5)
+        }
+        XCTAssertEqual(multiBrowse[0], multiBrowse[1])
+        XCTAssertFalse(multiBrowse[0].isEmpty)
+    }
 }
