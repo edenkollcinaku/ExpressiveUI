@@ -3,6 +3,8 @@ import SwiftUI
 /// The label of a button that carries text: the words in the size's role, an icon beside them in the
 /// size's box, and the size's space around both.
 struct ExpressiveButtonLabel<Content: View>: View {
+    @Environment(\.expressiveButtonGroupCell) private var cell
+
     let size: ExpressiveButtonStyle.Size
     /// Nil for the size's own.
     let padding: EdgeInsets?
@@ -10,6 +12,14 @@ struct ExpressiveButtonLabel<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
+        if let cell {
+            ExpressiveButtonGroupCellContent(cell: cell) { label }
+        } else {
+            label
+        }
+    }
+
+    private var label: some View {
         // The floor is a view behind the label. `frame(minWidth:minHeight:)` would report less than the
         // label takes when it is offered less, and a button in a crowded stack would be drawn over
         // what is next to it.
@@ -44,6 +54,7 @@ private struct ExpressiveButtonLabelStyle: LabelStyle {
 /// the state layer, and the morph from one shape to another. Compose's clickable `Surface`, as its
 /// buttons use it.
 struct ExpressiveButtonContainer: ViewModifier {
+    @Environment(\.expressiveButtonGroupCell) private var cell
     @Environment(\.expressiveMotion) private var motion
     @Environment(\.isFocused) private var isFocused
     @State private var interactions = ExpressiveInteractions()
@@ -58,6 +69,8 @@ struct ExpressiveButtonContainer: ViewModifier {
     let morph: KeyPath<ExpressiveMotionScheme, Animation>
     /// Whether the border thins out and fades as the button is turned on. Only `ToggleButton` does.
     var animatesBorder = false
+    /// A state layer that stays, for a button that has something open.
+    var layerOpacity = 0.0
 
     func body(content: Content) -> some View {
         // What the shape follows. A shape that changes for any other reason, such as a new size, changes
@@ -73,14 +86,18 @@ struct ExpressiveButtonContainer: ViewModifier {
                     isPressed: isPressed,
                     interactions: interactions,
                     state: state,
-                    animatesBorder: animatesBorder
+                    animatesBorder: animatesBorder,
+                    layerOpacity: layerOpacity
                 )
             )
             .animation(motion[keyPath: morph], value: state)
             .onHover { interactions.set(.hover, $0) }
             .onChange(of: isPressed) { interactions.set(.press, $0) }
             .onChange(of: isFocused) { interactions.set(.focus, $0) }
-            .expressiveInteractiveSize()
+            .expressiveAnimatesWidth(isPressed: isPressed)
+            // In a group the width is the group's affair. It can be less than the 48 while a neighbour is
+            // pressed, and the container is as wide as all of it.
+            .expressiveInteractiveSize(cell == nil ? [.horizontal, .vertical] : .vertical)
             // Letting go is a change of state too, and it can come in the same update as a layout that
             // the button's own action animates. The button would jump to where that is going to put it.
             .expressiveMovesAsOne()
@@ -95,6 +112,7 @@ struct ExpressiveButtonContainer: ViewModifier {
 /// Only the shape is animated from outside. In here each layer says what else of it takes time. The
 /// rest, such as the colours and the label of a button that has just been turned on, is there at once.
 private struct ExpressiveButtonLayers: ViewModifier, Animatable {
+    @Environment(\.expressiveButtonGroupCell) private var cell
     @Environment(\.expressiveMotion) private var motion
     @Environment(\.isEnabled) private var isEnabled
 
@@ -106,6 +124,7 @@ private struct ExpressiveButtonLayers: ViewModifier, Animatable {
     let interactions: ExpressiveInteractions
     let state: [Bool]
     let animatesBorder: Bool
+    let layerOpacity: Double
 
     var animatableData: AnimatablePair<ExpressiveCornerShape.AnimatableData, CGFloat> {
         get { AnimatablePair(shape.animatableData, borderWidth) }
@@ -117,14 +136,22 @@ private struct ExpressiveButtonLayers: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        content
+        label(content)
             .expressiveContentColor(palette.content)
             .animation(nil, value: palette.content)
             .background { container }
             .overlay { stateLayer }
             .overlay { border }
+            .overlay { lastingLayer }
             // UIKit's buttons let go over half a second, and SwiftUI has everything in the label follow.
             .animation(nil, value: state)
+    }
+
+    /// `Surface` clips what is in it. Here only a button in a group needs that: its label keeps its size
+    /// when the button is squeezed.
+    @ViewBuilder
+    private func label(_ content: Content) -> some View {
+        if cell == nil { content } else { content.clipShape(shape) }
     }
 
     private var container: some View {
@@ -144,6 +171,14 @@ private struct ExpressiveButtonLayers: ViewModifier, Animatable {
             .expressiveStateLayer(palette.content, in: shape, isPressed: isPressed, isEnabled: isEnabled)
     }
 
+    /// Over the border too, as Compose draws it.
+    @ViewBuilder
+    private var lastingLayer: some View {
+        if layerOpacity > 0 {
+            palette.content.opacity(layerOpacity).clipShape(shape).allowsHitTesting(false)
+        }
+    }
+
     private var border: some View {
         (palette.border ?? .clear)
             .animation(animatesBorder ? motion.defaultEffects : nil, value: palette.border)
@@ -154,9 +189,14 @@ private struct ExpressiveButtonLayers: ViewModifier, Animatable {
 
 /// The ring a border fills, inside the shape's edge. A shape rather than a stroke so that its width
 /// can animate past zero, which a spring does on the way to it.
-private struct ExpressiveButtonBorder: Shape {
+struct ExpressiveButtonBorder: Shape {
     let shape: ExpressiveCornerShape
     let width: CGFloat
+
+    /// As the shape itself. What a shape does that says nothing depends on the app: the leading corners
+    /// were on the wrong side of a right-to-left phone, and on the right one in the tests.
+    @available(iOS 17.0, macOS 14.0, *)
+    var layoutDirectionBehavior: LayoutDirectionBehavior { .mirrors }
 
     func path(in rect: CGRect) -> Path {
         guard width > 0 else { return Path() }

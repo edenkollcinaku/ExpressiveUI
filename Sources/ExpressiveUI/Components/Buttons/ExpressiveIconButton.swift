@@ -232,11 +232,21 @@ public extension ToggleStyle where Self == ExpressiveIconToggleButtonStyle {
 /// One icon in the middle of a container of a fixed size. It does not grow with the reader's text
 /// size, here as on Android.
 struct ExpressiveIconButtonLabel<Content: View>: View {
+    @Environment(\.expressiveButtonGroupCell) private var cell
+
     let size: ExpressiveButtonStyle.Size
     let width: ExpressiveIconButtonStyle.Width
     @ViewBuilder let content: Content
 
     var body: some View {
+        if let cell {
+            ExpressiveButtonGroupCellContent(cell: cell, isCentred: true) { icon }
+        } else {
+            icon
+        }
+    }
+
+    private var icon: some View {
         content
             .labelStyle(.iconOnly)
             .expressiveIconSize(size.iconButtonIconSize)

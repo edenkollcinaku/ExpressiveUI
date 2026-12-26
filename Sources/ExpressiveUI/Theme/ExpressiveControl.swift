@@ -81,14 +81,16 @@ private struct ExpressiveAsMeasured: Layout {
         let size = subviews.first?.sizeThatFits(proposal) ?? .zero
         cache.removeAll { $0.proposal == proposal }
         cache.append(Answer(proposal: proposal, size: size))
+        // A control whose width is animated is measured in a new one on every frame.
+        if cache.count > 16 { cache.removeFirst() }
         return size
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [Answer]) {
-        // The latest answer that comes to these bounds, but for the rounding.
-        let measured = cache.last {
-            abs($0.size.width - bounds.width) < 1 && abs($0.size.height - bounds.height) < 1
-        }
+        // The answer that comes closest to these bounds, but for the rounding, and the latest of those.
+        let measured = cache.reversed()
+            .filter { abs($0.size.width - bounds.width) < 1 && abs($0.size.height - bounds.height) < 1 }
+            .min { abs($0.size.width - bounds.width) < abs($1.size.width - bounds.width) }
         subviews.first?.place(at: bounds.origin, proposal: measured?.proposal ?? ProposedViewSize(bounds.size))
     }
 }

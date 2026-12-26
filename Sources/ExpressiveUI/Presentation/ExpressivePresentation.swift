@@ -122,6 +122,8 @@ private struct ExpressivePresentedLayer<Layer: View>: View {
             .environment(\.expressivePresentationIsVisible, state.isVisible)
             .environment(\.expressivePresentationAnchor, state.anchor)
             .environment(\.expressivePresentationDismiss, dismiss)
+            // A dialog that a button of a group opens is not in the group.
+            .environment(\.expressiveButtonGroupCell, nil)
             // Said again on its own: under an environment copied whole from another view tree, a
             // disabled button on the Mac still acts on a click.
             .environment(\.isEnabled, environment.isEnabled)

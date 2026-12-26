@@ -71,7 +71,9 @@ public struct ExpressiveToggleButtonStyle: ToggleStyle {
         }
     }
 
-    private struct Container<Content: View>: View {
+    /// The button itself, for a group's segments as well: they are drawn like this and read out in their
+    /// own way.
+    struct Container<Content: View>: View {
         @Environment(\.expressiveColors) private var theme
         @Environment(\.expressiveCorners) private var corners
         @Environment(\.isEnabled) private var isEnabled

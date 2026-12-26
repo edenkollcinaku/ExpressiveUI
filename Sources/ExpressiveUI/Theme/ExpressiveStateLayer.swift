@@ -472,7 +472,14 @@ public extension View {
     /// tappable. Compose's `minimumInteractiveComponentSize()`: the space is part of the layout, so
     /// two 40pt buttons stacked with no spacing sit 8pt apart.
     func expressiveInteractiveSize() -> some View {
-        modifier(ExpressiveInteractiveSizeModifier())
+        expressiveInteractiveSize([.horizontal, .vertical])
+    }
+}
+
+extension View {
+    /// The same along `axes` only, for a control whose container sees to the other one.
+    func expressiveInteractiveSize(_ axes: Axis.Set) -> some View {
+        modifier(ExpressiveInteractiveSizeModifier(axes: axes))
     }
 }
 
@@ -480,11 +487,15 @@ private struct ExpressiveInteractiveSizeModifier: ViewModifier {
     @Environment(\.expressiveMinimumInteractiveSize) private var minimum
     @Environment(\.expressiveTouchTargetSize) private var touchTarget
 
+    let axes: Axis.Set
+
     func body(content: Content) -> some View {
         // Not `frame(minWidth:minHeight:)`, which reports less than the control's own size when it is
         // offered less, so that in a crowded stack the control overlaps its neighbours.
         ZStack {
-            Color.clear.frame(width: minimum, height: minimum)
+            Color.clear.frame(
+                width: axes.contains(.horizontal) ? minimum : 0, height: axes.contains(.vertical) ? minimum : 0
+            )
             content
         }
         .contentShape(ExpressiveTouchTarget(size: touchTarget ?? 0))
