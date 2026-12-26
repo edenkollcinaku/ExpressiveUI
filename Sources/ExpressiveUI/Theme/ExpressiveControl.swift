@@ -35,6 +35,17 @@ struct ExpressivePressStyle<Body: View>: ButtonStyle {
     }
 }
 
+extension Button {
+    /// A button whose label can be changed by its own action.
+    ///
+    /// iOS lets go of a button in an animation of its own, and in it a text that the action changes
+    /// dissolves into the new one. Compose changes it from one frame to the next. Here the action has
+    /// a transaction to itself, and what it changes only animates if it says `withAnimation`.
+    init(changingLabel action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.init(action: { withTransaction(Transaction(animation: nil), action) }, label: label)
+    }
+}
+
 // MARK: - Moving as one
 
 extension View {
