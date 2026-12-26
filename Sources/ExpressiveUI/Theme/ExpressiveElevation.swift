@@ -56,3 +56,25 @@ public extension View {
             .shadow(color: .black.opacity(ambient.opacity), radius: ambient.radius, y: ambient.y)
     }
 }
+
+extension View {
+    /// The shadow of a surface that is changing height, `progress` of the way from one level to another.
+    func expressiveElevation(
+        from start: ExpressiveElevation, to end: ExpressiveElevation, progress: Double
+    ) -> some View {
+        let progress = min(max(progress, 0), 1)
+        func mix(_ part: (ExpressiveElevation) -> (radius: CGFloat, y: CGFloat, opacity: Double))
+            -> (radius: CGFloat, y: CGFloat, opacity: Double) {
+            let (a, b) = (part(start), part(end))
+            return (
+                a.radius + (b.radius - a.radius) * progress,
+                a.y + (b.y - a.y) * progress,
+                a.opacity + (b.opacity - a.opacity) * progress
+            )
+        }
+        let key = mix(\.key)
+        let ambient = mix(\.ambient)
+        return shadow(color: .black.opacity(key.opacity), radius: key.radius, y: key.y)
+            .shadow(color: .black.opacity(ambient.opacity), radius: ambient.radius, y: ambient.y)
+    }
+}

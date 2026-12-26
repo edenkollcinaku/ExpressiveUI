@@ -48,14 +48,21 @@ public struct ExpressiveTextStyle: Equatable, Sendable {
     /// How tall the platform would make one line on its own. The difference between this and
     /// ``lineHeight`` is what has to be added to put the text on Material's line.
     func naturalLineHeight(scale: CGFloat = 1) -> CGFloat {
-        let font: CTFont
-        if let fontName {
-            font = CTFontCreateWithName(fontName as CFString, size * scale, nil)
-        } else {
-            font = CTFontCreateUIFontForLanguage(.system, size * scale, nil)
-                ?? CTFontCreateWithName("Helvetica" as CFString, size * scale, nil)
-        }
+        let font = platformFont(scale: scale)
         return CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
+    }
+
+    /// From the top of that line to its baseline, for text the platform draws in a box of its own.
+    func naturalAscent(scale: CGFloat = 1) -> CGFloat {
+        CTFontGetAscent(platformFont(scale: scale))
+    }
+
+    private func platformFont(scale: CGFloat) -> CTFont {
+        if let fontName {
+            return CTFontCreateWithName(fontName as CFString, size * scale, nil)
+        }
+        return CTFontCreateUIFontForLanguage(.system, size * scale, nil)
+            ?? CTFontCreateWithName("Helvetica" as CFString, size * scale, nil)
     }
 }
 
@@ -167,26 +174,37 @@ public extension View {
     /// Meant for a `Text`. The line height is made up with leading and padding, so on a view that
     /// is not one run of text use ``expressiveFont(_:)``, which leaves the box alone.
     func expressiveTextStyle(_ role: KeyPath<ExpressiveTypography, ExpressiveTextStyle>) -> some View {
-        modifier(ExpressiveTextStyleModifier(role: role, setsLineHeight: true))
+        modifier(ExpressiveTextStyleModifier(role: role, box: .text))
     }
 
     /// Sets the font and tracking of a role without its line height, for a slot that may hold more
     /// than one run of text, or none.
     func expressiveFont(_ role: KeyPath<ExpressiveTypography, ExpressiveTextStyle>) -> some View {
-        modifier(ExpressiveTextStyleModifier(role: role, setsLineHeight: false))
+        modifier(ExpressiveTextStyleModifier(role: role, box: .none))
+    }
+}
+
+extension View {
+    /// Sets a slot's text in a role, on the role's lines. For a slot that usually holds a word or two
+    /// but may hold anything: what is taller than one line keeps its height, so an icon or a picture
+    /// in the slot is left as it is.
+    func expressiveSlotTextStyle(_ role: KeyPath<ExpressiveTypography, ExpressiveTextStyle>) -> some View {
+        modifier(ExpressiveTextStyleModifier(role: role, box: .slot))
     }
 }
 
 private struct ExpressiveTextStyleModifier: ViewModifier {
+    enum Box { case none, text, slot }
+
     @Environment(\.expressiveTypography) private var typography
     @ScaledMetric private var scale: CGFloat
 
     let role: KeyPath<ExpressiveTypography, ExpressiveTextStyle>
-    let setsLineHeight: Bool
+    let box: Box
 
-    init(role: KeyPath<ExpressiveTypography, ExpressiveTextStyle>, setsLineHeight: Bool) {
+    init(role: KeyPath<ExpressiveTypography, ExpressiveTextStyle>, box: Box) {
         self.role = role
-        self.setsLineHeight = setsLineHeight
+        self.box = box
         // The environment cannot be read from an initialiser, so the curve comes from Material's own
         // scale. A custom one changes the size and the face, and keeps the role.
         _scale = ScaledMetric(wrappedValue: 1, relativeTo: ExpressiveTypography()[keyPath: role].relativeTo)
@@ -198,12 +216,14 @@ private struct ExpressiveTextStyleModifier: ViewModifier {
         let text = content
             .font(style.font(scale: scale))
             .tracking(style.fontName == nil ? 0 : style.tracking * scale)
-        if setsLineHeight {
-            ExpressiveLineBox(lineHeight: style.lineHeight * scale) {
-                text.lineSpacing(max(style.lineHeight * scale - style.naturalLineHeight(scale: scale), 0))
-            }
-        } else {
+        let leading = max(style.lineHeight * scale - style.naturalLineHeight(scale: scale), 0)
+        switch box {
+        case .none:
             text
+        case .text:
+            ExpressiveLineBox(lineHeight: style.lineHeight * scale) { text.lineSpacing(leading) }
+        case .slot:
+            ExpressiveSlotLineBox(lineHeight: style.lineHeight * scale) { text.lineSpacing(leading) }
         }
     }
 }
@@ -215,7 +235,7 @@ private struct ExpressiveTextStyleModifier: ViewModifier {
 /// then makes of a line — it rounds, and not the same way on a phone and a Mac — is only known once
 /// the text has been laid out, so the box is made from the baselines it reports rather than from the
 /// same prediction again. That is what keeps one line exactly as tall as its role says.
-private struct ExpressiveLineBox: Layout {
+struct ExpressiveLineBox: Layout {
     let lineHeight: CGFloat
 
     private func height(of text: ViewDimensions) -> CGFloat {
@@ -254,5 +274,24 @@ private struct ExpressiveLineBox: Layout {
         guard guide == .firstTextBaseline || guide == .lastTextBaseline, let subview = subviews.first else { return nil }
         let text = subview.dimensions(in: textProposal(proposal))
         return bounds.midY - text.height / 2 + text[guide]
+    }
+}
+
+/// Gives a slot the height its lines have in the role, or its own if that is more. The platform draws
+/// the last line without the leading it puts between lines, so a text alone comes out short of it.
+private struct ExpressiveSlotLineBox: Layout {
+    let lineHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let slot = subviews.first?.dimensions(in: proposal) else { return .zero }
+        // An icon beside the text has a baseline of its own a point or two away. Only a whole line
+        // between the first and the last means that there are more of them.
+        let between = max(slot[.lastTextBaseline] - slot[.firstTextBaseline], 0)
+        let lines = lineHeight > 0 ? (between / lineHeight).rounded() + 1 : 0
+        return CGSize(width: slot.width, height: max(slot.height, lines * lineHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: proposal)
     }
 }

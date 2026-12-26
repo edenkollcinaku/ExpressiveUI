@@ -91,6 +91,49 @@ public extension View {
     }
 }
 
+extension View {
+    /// The unbounded state layer of a control whose touchable area is not this view: a switch's thumb
+    /// answers for the whole switch, a checkbox for the row it is in. Compose shares an
+    /// `InteractionSource` between the two; here the control reports the hover itself, and draws its
+    /// own focus ring with ``expressiveFocusRing(in:)`` on whichever part carries it.
+    func expressiveStateLayer(
+        _ color: Color, radius: CGFloat, isPressed: Bool, isHovered: Bool, isEnabled: Bool
+    ) -> some View {
+        modifier(
+            ExpressiveStateLayerModifier(
+                color: color, shape: Circle(), radius: radius,
+                isPressed: isPressed, isDragged: false, isEnabled: isEnabled, reportedHover: isHovered
+            )
+        )
+    }
+
+    /// The inset ring on its own, drawn only when that is how focus is shown. Compose's `ripple()`
+    /// with everything but its focus indication turned off.
+    func expressiveFocusRing<S: Shape>(in shape: S) -> some View {
+        modifier(ExpressiveFocusRingModifier(shape: shape))
+    }
+}
+
+private struct ExpressiveFocusRingModifier<S: Shape>: ViewModifier {
+    @Environment(\.expressiveFocusIndication) private var focusIndication
+    @Environment(\.expressiveMotion) private var motion
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.isEnabled) private var isEnabled
+
+    let shape: S
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if focusIndication == .insetRing {
+                ExpressiveFocusRing(shape: shape, isVisible: isFocused && isEnabled)
+                    .animation(isFocused ? motion.fastSpatial : motion.fastEffects, value: isFocused)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
     @Environment(\.expressiveColors) private var colors
     @Environment(\.expressiveFocusIndication) private var focusIndication
@@ -104,6 +147,8 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
     let isPressed: Bool
     let isDragged: Bool
     let isEnabled: Bool
+    /// Set by a control that is hovered over a larger area than this view, and draws its own ring.
+    var reportedHover: Bool?
 
     @State private var isHovered = false
     @State private var touch = ExpressiveTouchPoint()
@@ -122,6 +167,13 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
             .onChange(of: isPressed && isEnabled) { pressed in
                 pressed ? begin() : end()
             }
+            .onChange(of: color) { color in
+                // A quick tap in a scroll view arrives with its release, and the button has changed by
+                // the time there is a ripple to draw. That one starts in the new colour.
+                for index in ripples.indices where Date().timeIntervalSince(ripples[index].pressed) < 0.03 {
+                    ripples[index].color = color
+                }
+            }
             .onChange(of: isEnabled) { enabled in
                 if !enabled { isHovered = false }
             }
@@ -138,10 +190,12 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
                 ExpressiveRippleLayer(ripples: ripples, color: color, radius: radius) { finished in
                     ripples.removeAll { $0.id == finished }
                 }
-                .clipShape(RippleClip(shape: shape, isBounded: radius == nil))
+                // An unbounded ripple ends at its radius all the same: `RippleDrawable` paints the wave
+                // on a circle that size.
+                .clipShape(shape)
             }
 
-            if focusIndication == .insetRing {
+            if focusIndication == .insetRing && reportedHover == nil {
                 ExpressiveFocusRing(shape: shape, isVisible: isFocused && isEnabled)
                     .animation(isFocused ? motion.fastSpatial : motion.fastEffects, value: isFocused)
             }
@@ -155,7 +209,7 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
         guard isEnabled else { return 0 }
         if isDragged { return ExpressiveStateOpacity.dragged }
         if isFocused && focusIndication == .opacity { return ExpressiveStateOpacity.focused }
-        if isHovered { return ExpressiveStateOpacity.hovered }
+        if reportedHover ?? isHovered { return ExpressiveStateOpacity.hovered }
         return 0
     }
 
@@ -163,30 +217,22 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
     /// 150ms out of a drag, 15ms for the rest.
     private var tintDuration: Double {
         if isDragged || isFocused { return 0.045 }
-        return isHovered ? 0.015 : 0.15
+        return (reportedHover ?? isHovered) ? 0.015 : 0.15
     }
 
     private func begin() {
         for index in ripples.indices where ripples[index].released == nil {
             ripples[index].released = Date()
         }
-        ripples.append(ExpressiveRipple(origin: radius == nil ? touch.takePoint() : nil, pressed: Date()))
+        ripples.append(
+            ExpressiveRipple(origin: radius == nil ? touch.takePoint() : nil, pressed: Date(), color: color)
+        )
     }
 
     private func end() {
         for index in ripples.indices where ripples[index].released == nil {
             ripples[index].released = Date()
         }
-    }
-}
-
-/// An unbounded ripple is not clipped, on Android or here: its soft edge falls off past the radius.
-private struct RippleClip<S: Shape>: Shape {
-    let shape: S
-    let isBounded: Bool
-
-    func path(in rect: CGRect) -> Path {
-        isBounded ? shape.path(in: rect) : Path(CGRect.infinite)
     }
 }
 
@@ -203,6 +249,9 @@ struct ExpressiveRipple: Identifiable, Equatable {
     var origin: CGPoint?
     var pressed: Date
     var released: Date?
+    /// The colour it started in, which it keeps to the end: the ripple of a button that turns itself on
+    /// goes on in the colour the button had while it was off. Nil for the layer's own.
+    var color: Color?
 
     /// `ENTER_ANIM_DURATION` and `EXIT_ANIM_DURATION`.
     static let enter: TimeInterval = 0.45
@@ -286,7 +335,7 @@ private struct ExpressiveRippleLayer: View {
         let reach = ExpressiveRipple.targetRadius(in: size, radius: radius) * 2.3 * progress * 1.5
         let centre = ripple.centre(in: size, progress: progress)
         return Circle()
-            .fill(color)
+            .fill(ripple.color ?? color)
             .mask {
                 RadialGradient(
                     stops: ExpressiveRipple.falloff,
@@ -301,7 +350,7 @@ private struct ExpressiveRippleLayer: View {
 
 /// Two rings inside the edge: 2pt of `secondary` on the edge itself, and 3pt of `onSecondary`
 /// starting 1pt in, under it. `RippleDefaults.InsetFocusRingThemeConfiguration`.
-private struct ExpressiveFocusRing<S: Shape>: View {
+struct ExpressiveFocusRing<S: Shape>: View {
     @Environment(\.expressiveColors) private var colors
 
     let shape: S
@@ -414,8 +463,12 @@ private struct ExpressiveInteractiveSizeModifier: ViewModifier {
     @Environment(\.expressiveMinimumInteractiveSize) private var minimum
 
     func body(content: Content) -> some View {
-        content
-            .frame(minWidth: minimum, minHeight: minimum)
-            .contentShape(Rectangle())
+        // Not `frame(minWidth:minHeight:)`, which reports less than the control's own size when it is
+        // offered less, so that in a crowded stack the control overlaps its neighbours.
+        ZStack {
+            Color.clear.frame(width: minimum, height: minimum)
+            content
+        }
+        .contentShape(Rectangle())
     }
 }
