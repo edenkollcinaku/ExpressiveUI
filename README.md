@@ -21,8 +21,10 @@ They follow a description of Compose's.
 ## Install
 
 ```swift
-.package(url: "https://github.com/edenkollcinaku/ExpressiveUI.git", from: "0.7.0")
+.package(url: "https://github.com/edenkollcinaku/ExpressiveUI.git", from: "1.0.0-beta.1")
 ```
+
+This is a beta. `from: "0.7.0"` stays on the last version before it.
 
 Supports iOS 26 and above, and macOS 26 and above. The package still builds for as far back as iOS 16 and
 macOS 13, but it is not tested there.
@@ -152,13 +154,14 @@ ContentView()
 
 ![Sliders at four values, stepped, and a range, light and dark](Docs/Images/slider-overview.png)
 
-`ExpressiveColors` gains roles as they arrive; additions are minor versions and existing initialiser
-calls keep compiling.
+`ExpressiveColors` gains roles as they arrive. From 1.0 on, additions are minor versions and existing
+initialiser calls keep compiling.
 
 ## Status
 
-`0.x`. The colour surface is still settling. Component APIs are stable in shape — they are
-`ToggleStyle`s, `ButtonStyle`s, and views, so your call sites stay ordinary SwiftUI.
+`1.0.0-beta.1`. The set of components is complete, and most of it is new. Until 1.0 a name, a parameter or a
+colour role may still change where using them shows it should. They are `ToggleStyle`s, `ButtonStyle`s and
+views, so your call sites stay ordinary SwiftUI.
 
 ## Licence
 
