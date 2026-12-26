@@ -49,6 +49,7 @@ final class ExpressiveSliderLiveTests: XCTestCase {
         @Published var value = 0.5
         @Published var range = 0.2...0.6
         var edits: [Bool] = []
+        var held: [ExpressiveRangeSlider.Handle?] = []
         var isOnScreen = false
     }
 
@@ -57,7 +58,9 @@ final class ExpressiveSliderLiveTests: XCTestCase {
         var body: some View {
             VStack(spacing: 0) {
                 ExpressiveSlider(value: $values.value) { values.edits.append($0) }.frame(height: 48)
-                ExpressiveRangeSlider(range: $values.range) { values.edits.append($0) }.frame(height: 48)
+                ExpressiveRangeSlider(range: $values.range) { values.edits.append($0) }
+                    .onHeldHandleChange { values.held.append($0) }
+                    .frame(height: 48)
             }
             // A turn after the sliders have been told, which is when they take what follows the mouse.
             .onAppear { DispatchQueue.main.async { DispatchQueue.main.async { values.isOnScreen = true } } }
@@ -137,6 +140,33 @@ final class ExpressiveSliderLiveTests: XCTestCase {
         press([242, 150, 20].map { CGPoint(x: $0, y: 72) }, in: window)
         XCTAssertEqual(values.range, 0.2...0.2)
         XCTAssertEqual(values.edits, [true, false, true, false])
+    }
+
+    /// From the press on, which is when Compose's `startThumbInteractionSource` hears of it.
+    func testTheCallerIsToldWhichHandleIsHeld() {
+        let values = Values()
+        let window = sliders(values)
+        defer { window.close() }
+        press([CGPoint(x: 64, y: 72)], in: window) {
+            XCTAssertEqual(values.held, [.start])
+            XCTAssertEqual(values.edits, [], "a press is not an edit yet")
+        }
+        XCTAssertEqual(values.held, [.start, nil])
+        press([180, 200, 242].map { CGPoint(x: $0, y: 72) }, in: window) { XCTAssertEqual(values.held.last, .end) }
+        XCTAssertEqual(values.held, [.start, nil, .end, nil])
+    }
+
+    /// One on top of the other, the way it is dragged says which it was. A mouse has next to no slop, so the
+    /// press is right on them.
+    func testAHandleUnderTheOtherIsHeldOnceItIsDragged() {
+        let values = Values()
+        values.range = 0.5...0.5
+        let window = sliders(values)
+        defer { window.close() }
+        press([152, 130, 100].map { CGPoint(x: $0, y: 72) }, in: window)
+        XCTAssertEqual(values.held, [.end, .start, nil])
+        XCTAssertLessThan(values.range.lowerBound, 0.4)
+        XCTAssertEqual(values.range.upperBound, 0.5)
     }
 
     // MARK: Its label

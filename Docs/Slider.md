@@ -96,6 +96,14 @@ Whichever handle the touch started nearest is the one that moves, and it stops a
 both are under the finger the way it moves decides, so a range that has been closed up opens in either
 direction.
 
+`onEditingChanged` says that the range is being changed, and `onHeldHandleChange` by which handle: from
+the moment a finger is on it, and with nil when it is let go.
+
+```swift
+ExpressiveRangeSlider(range: $hours, in: 0...24)
+    .onHeldHandleChange { held in caption = held == .start ? "Opens" : held == .end ? "Closes" : "" }
+```
+
 ## Vertical
 
 ![Vertical sliders filling up, down, from the middle, and in steps, in light and dark](Images/slider-vertical.png)
@@ -234,10 +242,12 @@ calls them. The names are the `startLabel` and `endLabel` parameters. Each one's
 other handle.
 
 From a keyboard, the arrows along the slider move one step or a hundredth, Page Up and Page Down a
-tenth, and Home and End go to either end, or to the other handle. This needs iOS 17 or macOS 14. On
-macOS 13 there are only the arrows, and on iOS 16 the slider is reached through Full Keyboard Access as
-an adjustable control. Under `.expressiveFocusIndication(.insetRing)` the focused handle has a ring
-around it and the gap widens to make room.
+tenth, and Home and End go to either end, or to the other handle. Tab goes to the start handle of a range
+first, in right to left too. This needs iOS 17 or macOS 14, and Full Keyboard Access, or Keyboard
+Navigation on a Mac, turned on in the system's settings. On macOS 13 there are only the arrows, and on
+iOS 16 the slider is an adjustable control to Full Keyboard Access. Under
+`.expressiveFocusIndication(.insetRing)` the focused handle has a ring around it and the gap widens to make
+room.
 
 ## Different from Android
 

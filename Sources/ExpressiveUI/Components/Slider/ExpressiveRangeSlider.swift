@@ -14,6 +14,11 @@ import SwiftUI
 /// stops at its neighbour rather than pushing past it. When they are on top of one another the way
 /// the finger moves decides, so a range that has been closed up opens in either direction.
 public struct ExpressiveRangeSlider: View {
+    /// One of the two handles. The start is the lower bound, whichever side that is on.
+    public enum Handle: Hashable, Sendable {
+        case start, end
+    }
+
     @Binding private var range: ClosedRange<Double>
     private let bounds: ClosedRange<Double>
     private let step: Double?
@@ -22,6 +27,7 @@ public struct ExpressiveRangeSlider: View {
     private let startLabel: LocalizedStringKey
     private let endLabel: LocalizedStringKey
     private let onEditingChanged: (Bool) -> Void
+    private var onHeldHandleChange: ((Handle?) -> Void)?
 
     /// A continuous range slider.
     ///
@@ -69,6 +75,17 @@ public struct ExpressiveRangeSlider: View {
         self.onEditingChanged = onEditingChanged
     }
 
+    /// Calls `action` with the handle that is held, and with nil when it is let go.
+    ///
+    /// A handle is held from the moment a finger is on it, before that is an edit, and while a key or
+    /// VoiceOver moves it. Compose tells the two apart by `startThumbInteractionSource` and
+    /// `endThumbInteractionSource`.
+    public func onHeldHandleChange(_ action: @escaping (Handle?) -> Void) -> ExpressiveRangeSlider {
+        var slider = self
+        slider.onHeldHandleChange = action
+        return slider
+    }
+
     public var body: some View {
         ExpressiveSliderCore(
             bounds: bounds,
@@ -81,7 +98,10 @@ public struct ExpressiveRangeSlider: View {
             upper: $range[.upper, in: bounds, step: step],
             lowerLabel: startLabel,
             upperLabel: endLabel,
-            onEditingChanged: onEditingChanged
+            onEditingChanged: onEditingChanged,
+            onHeldHandleChange: onHeldHandleChange.map { action in
+                { handle in action(handle.map { $0 == .lower ? .start : .end }) }
+            }
         )
         .accessibilityElement(children: .contain)
     }

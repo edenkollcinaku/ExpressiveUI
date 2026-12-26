@@ -28,7 +28,10 @@ struct ExpressiveSliderCore: View {
     var lowerLabel: LocalizedStringKey?
     var upperLabel: LocalizedStringKey?
     let onEditingChanged: (Bool) -> Void
+    /// Which handle is held, for whoever asks to know it. Nil when none is.
+    var onHeldHandleChange: ((ExpressiveSliderHandle?) -> Void)?
 
+    @State private var held: ExpressiveSliderHandle?
     @State private var touch: ExpressiveSliderTouch?
     @State private var hovered: ExpressiveSliderHandle?
     /// A key is down, and the edit it began has not been reported finished.
@@ -209,6 +212,7 @@ struct ExpressiveSliderCore: View {
                 ? ExpressiveSliderTouch.handle(at: axis.distance(to: point), lowerX: x(.lower), upperX: x(.upper))
                 : .upper
             touch = ExpressiveSliderTouch(handle: handle)
+            hold(handle)
 
         case let .dragBegan(from, to, slop):
             var touch = touch ?? ExpressiveSliderTouch(handle: .upper)
@@ -223,6 +227,7 @@ struct ExpressiveSliderCore: View {
             }
             touch.isDragging = true
             self.touch = touch
+            hold(touch.handle)
             onEditingChanged(true)
             move(touch.handle, to: to - touch.lag)
 
@@ -240,7 +245,15 @@ struct ExpressiveSliderCore: View {
             let wasDragging = touch?.isDragging == true
             touch = nil
             if wasDragging { onEditingChanged(false) }
+            hold(nil)
         }
+    }
+
+    /// Two handles in one place are told apart by the drag, so a touch can change which one it holds.
+    private func hold(_ handle: ExpressiveSliderHandle?) {
+        guard handle != held else { return }
+        held = handle
+        onHeldHandleChange?(handle)
     }
 
     private func set(_ handle: ExpressiveSliderHandle, to value: Double) {
@@ -269,6 +282,9 @@ struct ExpressiveSliderCore: View {
                 press(move, on: handle, isDown: isDown)
             })
             .focused($focused, equals: handle)
+            // Tab goes the way the page is read, and asks this view which way that is. Where the slider
+            // itself is mirrored by coordinates, the handles would come in the wrong order.
+            .environment(\.layoutDirection, layoutDirection)
             .modifier(ExpressiveSliderElement(isElement: isRange) { representation(of: handle) })
             // The start first, whichever side it is on and when the two are in one place.
             .accessibilitySortPriority(handle == .lower ? 1 : 0)
@@ -279,6 +295,7 @@ struct ExpressiveSliderCore: View {
         guard isDown else { return endKey() }
         if !isKeyDown {
             isKeyDown = true
+            hold(handle)
             onEditingChanged(true)
         }
         set(handle, to: values.value(of: handle, after: move))
@@ -288,6 +305,7 @@ struct ExpressiveSliderCore: View {
         guard isKeyDown else { return }
         isKeyDown = false
         onEditingChanged(false)
+        hold(nil)
     }
 
     private func representation(of handle: ExpressiveSliderHandle) -> some View {
@@ -319,9 +337,11 @@ struct ExpressiveSliderCore: View {
     /// An adjustment is an edit from beginning to end, and one that changes nothing is not an edit.
     private func adjust(_ handle: ExpressiveSliderHandle, to value: Double) {
         guard value != values[handle] else { return }
+        hold(handle)
         onEditingChanged(true)
         set(handle, to: value)
         onEditingChanged(false)
+        hold(nil)
     }
 
     // MARK: - The value label
