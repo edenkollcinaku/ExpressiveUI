@@ -234,6 +234,42 @@ final class ExpressivePresentationTests: XCTestCase {
         XCTAssertEqual(model.visibility, [false, true])
     }
 
+    /// And the page does not, which is not the key window while the layer is up.
+    func testALayerHearsItsOwnShortcuts() throws {
+        final class State: ObservableObject { @Published var isPresented = false }
+        struct Page: View {
+            @ObservedObject var state: State
+            let action: () -> Void
+            var body: some View {
+                Color.clear.expressivePresentation(isPresented: $state.isPresented, exitDuration: 0) {
+                    Button("Save", action: action).keyboardShortcut("s")
+                }
+            }
+        }
+        let state = State()
+        var saves = 0
+        let window = NSWindow(
+            contentRect: CGRect(x: -4000, y: -4000, width: 400, height: 400), styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Page(state: state) { saves += 1 })
+        window.orderFrontRegardless()
+        defer { window.close() }
+        wait(0.1)
+        state.isPresented = true
+        wait(0.2)
+        let save = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: "s", charactersIgnoringModifiers: "s", isARepeat: false, keyCode: 1
+            )
+        )
+        XCTAssertFalse(window.performKeyEquivalent(with: save))
+        XCTAssertTrue(try XCTUnwrap(window.childWindows?.first).performKeyEquivalent(with: save))
+        wait(0.1)
+        XCTAssertEqual(saves, 1)
+    }
+
     func testEscapeAsksForDismissal() throws {
         let model = Model()
         let window = window(model)

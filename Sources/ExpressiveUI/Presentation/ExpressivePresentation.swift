@@ -203,7 +203,11 @@ final class ExpressivePresentationController {
                 if !state.isVisible { show() }
             } else if !wantsPresentation {
                 wantsPresentation = true
-                present(from: anchor, attemptsLeft: 60)
+                // Not now, in the middle of the page's update: SwiftUI takes a hosting view that is made
+                // then for a part of the page, and registers the layer's keyboard shortcuts with that.
+                DispatchQueue.main.async { [weak self, weak anchor] in
+                    if let anchor { self?.present(from: anchor, attemptsLeft: 60) }
+                }
             }
         } else {
             wantsPresentation = false
@@ -481,7 +485,8 @@ final class ExpressiveLayerHost: UIHostingController<AnyView> {
     override var keyCommands: [UIKeyCommand]? {
         let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(requestDismissal))
         escape.wantsPriorityOverSystemBehavior = true
-        return [escape]
+        // The layer's own shortcuts come first, so that Escape can be the Cancel button's.
+        return (super.keyCommands ?? []) + [escape]
     }
 
     override var canBecomeFirstResponder: Bool { true }
