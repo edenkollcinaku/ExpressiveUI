@@ -163,6 +163,8 @@ final class ExpressivePresentationController {
     private var window: ExpressiveLayerWindow?
     private var removal: DispatchWorkItem?
     private var wantsPresentation = false
+    /// From when the layer is asked for until it has left.
+    private var isUp: Bool { wantsPresentation || window != nil }
     /// How many more times to look where the anchor is.
     private var readsLeft = 0
     private var latest: (() -> AnyView)?
@@ -205,11 +207,7 @@ final class ExpressivePresentationController {
                 if !state.isVisible { show() }
             } else if !wantsPresentation {
                 wantsPresentation = true
-                // Not now, in the middle of the page's update: SwiftUI takes a hosting view that is made
-                // then for a part of the page, and registers the layer's keyboard shortcuts with that.
-                DispatchQueue.main.async { [weak self, weak anchor] in
-                    if let anchor { self?.present(from: anchor, attemptsLeft: 60) }
-                }
+                presentAfterUpdate(from: anchor)
             }
         } else {
             wantsPresentation = false
@@ -226,14 +224,17 @@ final class ExpressivePresentationController {
     /// Reads where the anchor is until it has been still for half a second. The view is moved after the
     /// update that says it will be, and when the phone is turned or the page animates it is moved a
     /// frame at a time, with nothing to say that it has arrived.
+    ///
+    /// Also while the layer leaves: what closes a page is often what moves the thing it goes back to.
     func follow(_ anchor: ExpressiveAnchorView) {
+        guard isUp else { return }
         let isFollowing = readsLeft > 0
         readsLeft = 30
         if !isFollowing { DispatchQueue.main.async { [weak self, weak anchor] in self?.read(anchor) } }
     }
 
     private func read(_ anchor: ExpressiveAnchorView?) {
-        guard let anchor, anchor.window != nil, wantsPresentation else { return readsLeft = 0 }
+        guard let anchor, anchor.window != nil, isUp else { return readsLeft = 0 }
         let frame = anchor.frameInWindow
         readsLeft = state.anchor == frame ? readsLeft - 1 : 30
         anchorMoved(to: frame)
@@ -260,7 +261,18 @@ final class ExpressivePresentationController {
     /// The page the layer goes over is in a window now. It can have been asked for long before, by a
     /// page that is kept ready off the screen or an app that is slow to start.
     func anchorEnteredWindow(_ anchor: ExpressiveAnchorView) {
-        present(from: anchor, attemptsLeft: 60)
+        presentAfterUpdate(from: anchor)
+    }
+
+    /// A turn later, because this is asked for in the middle of an update of the page, and a hosting
+    /// view made there takes itself for a part of what is being updated. In a layer opened from a row
+    /// of a `List`, the plain buttons left their taps to the row, as a row's own do, and were dead. The
+    /// layer's keyboard shortcuts were registered with the page.
+    private func presentAfterUpdate(from anchor: ExpressiveAnchorView) {
+        DispatchQueue.main.async { [weak self, weak anchor] in
+            guard let anchor else { return }
+            self?.present(from: anchor, attemptsLeft: 60)
+        }
     }
 
     /// The layer needs a window to go over, and a view that is presented from the start asks before
@@ -337,7 +349,7 @@ private struct ExpressivePresenter<Layer: View>: UIViewRepresentable {
             onDismissRequest: onDismissRequest, onOutsidePress: onOutsidePress,
             layer: layer, anchor: view
         )
-        if isPresented { context.coordinator.follow(view) }
+        context.coordinator.follow(view)
     }
 
     static func dismantleUIView(_ view: ExpressiveAnchorView, coordinator: ExpressivePresentationController) {
@@ -427,6 +439,7 @@ final class ExpressiveLayerWindow {
             // takes it to the first thing in the new one, as presenting a view controller would.
             UIAccessibility.post(notification: .screenChanged, argument: host.view)
         case let .passthrough(isInteractive):
+            if takesFocus { giveKeyboardBack() }
             takesFocus = false
             // Over a modal layer VoiceOver would otherwise not see this one at all.
             window.accessibilityViewIsModal = isInteractive && presenter?.accessibilityViewIsModal ?? false
@@ -441,6 +454,12 @@ final class ExpressiveLayerWindow {
 
     func layOut() {
         host.view.layoutIfNeeded()
+    }
+
+    /// A layer that no longer stands between the page and the reader has nothing to type in either.
+    private func giveKeyboardBack() {
+        window.endEditing(true)
+        if window.isKeyWindow { presenter?.makeKey() }
     }
 
     func close() {
@@ -528,7 +547,7 @@ private struct ExpressivePresenter<Layer: View>: NSViewRepresentable {
             onDismissRequest: onDismissRequest, onOutsidePress: onOutsidePress,
             layer: layer, anchor: view
         )
-        if isPresented { context.coordinator.follow(view) }
+        context.coordinator.follow(view)
     }
 
     static func dismantleNSView(_ view: ExpressiveAnchorView, coordinator: ExpressivePresentationController) {
@@ -619,9 +638,11 @@ final class ExpressiveLayerWindow {
         switch style {
         case .modal:
             panel.takesKeyboard = true
+            panel.ignoresMouseEvents = false
             panel.makeKey()
         case let .passthrough(isInteractive):
             panel.takesKeyboard = false
+            if panel.isKeyWindow { parent?.makeKey() }
             // Left alone, a panel lets clicks through wherever it is transparent. Told not to ignore
             // them, it takes them there as well.
             if !isInteractive { panel.ignoresMouseEvents = true }

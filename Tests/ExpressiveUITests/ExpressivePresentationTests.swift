@@ -234,6 +234,79 @@ final class ExpressivePresentationTests: XCTestCase {
         XCTAssertEqual(model.visibility, [false, true])
     }
 
+    /// A hosting view that is made in the middle of a view update inherits the place it was made in.
+    /// The layer of a `List` row on iOS had buttons that did nothing, because they took themselves for
+    /// the row's.
+    func testTheLayerIsNotMadeInTheMiddleOfAnUpdate() throws {
+        let window = window(Model())
+        defer { window.close() }
+        let anchor = ExpressiveAnchorView()
+        try XCTUnwrap(window.contentView).addSubview(anchor)
+        let controller = ExpressivePresentationController()
+        func update(isPresented: Bool) {
+            controller.update(
+                isPresented: isPresented, style: .modal, exitDuration: 0, environment: EnvironmentValues(),
+                transaction: Transaction(), onDismissRequest: {}, onOutsidePress: nil, layer: Color.red, anchor: anchor
+            )
+        }
+
+        update(isPresented: true)
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true)
+        wait(0.05)
+        XCTAssertEqual(window.childWindows?.count, 1)
+        controller.tearDown()
+
+        update(isPresented: true)
+        update(isPresented: false)
+        wait(0.05)
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true, "it was not wanted any more by then")
+    }
+
+    /// What closes a layer is often what moves the view it goes back to.
+    func testTheAnchorIsFollowedWhileTheLayerLeaves() throws {
+        final class Report { var anchor = CGRect.zero }
+        struct Layer: View {
+            @Environment(\.expressivePresentationAnchor) private var anchor
+            let report: Report
+
+            var body: some View {
+                report.anchor = anchor
+                return Color.red
+            }
+        }
+        let window = window(Model())
+        defer { window.close() }
+        let anchor = ExpressiveAnchorView(frame: CGRect(x: 10, y: 20, width: 30, height: 40))
+        try XCTUnwrap(window.contentView).addSubview(anchor)
+        let controller = ExpressivePresentationController()
+        let report = Report()
+        func update(isPresented: Bool, style: ExpressivePresentationStyle = .modal) {
+            controller.update(
+                isPresented: isPresented, style: style, exitDuration: 0.3, environment: EnvironmentValues(),
+                transaction: Transaction(), onDismissRequest: {}, onOutsidePress: nil, layer: Layer(report: report), anchor: anchor
+            )
+            controller.follow(anchor)
+        }
+
+        update(isPresented: true)
+        wait(0.1)
+        XCTAssertEqual(report.anchor, anchor.frameInWindow)
+        let panel = try XCTUnwrap(window.childWindows?.first)
+        XCTAssertFalse(panel.ignoresMouseEvents)
+
+        update(isPresented: false, style: .passthrough(isInteractive: false))
+        anchor.frame.origin.x = 200
+        wait(0.1)
+        XCTAssertEqual(report.anchor.minX, 200, "it is on its way out, and still has to know")
+        XCTAssertTrue(panel.ignoresMouseEvents)
+        XCTAssertFalse(panel.canBecomeKey)
+
+        update(isPresented: true)
+        XCTAssertFalse(panel.ignoresMouseEvents, "asked for again, it takes the page over once more")
+        XCTAssertTrue(panel.canBecomeKey)
+        controller.tearDown()
+    }
+
     /// And the page does not, which is not the key window while the layer is up.
     func testALayerHearsItsOwnShortcuts() throws {
         final class State: ObservableObject { @Published var isPresented = false }
