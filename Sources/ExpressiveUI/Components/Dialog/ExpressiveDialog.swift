@@ -203,16 +203,19 @@ private struct ExpressiveDialogLayer<Content: View>: View {
             ExpressiveDialogScrim(onTap: onOutsideTap)
 
             // The safe area takes in the keyboard, so the dialog is centred in what is left above it.
-            ExpressiveDialogPlacement(width: width, maxHeight: maxHeight) {
-                content
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(Text(paneTitle))
-                    .accessibilityAddTraits(.isModal)
-                    // A window that has been dismissed gets no more touches, though it can still be seen.
-                    .allowsHitTesting(isVisible)
-                    .opacity(isVisible ? 1 : 0)
-                    .offset(y: offset)
-                    .animation(isVisible ? ExpressiveDialogMotion.enter : ExpressiveDialogMotion.exit, value: isVisible)
+            GeometryReader { proxy in
+                ExpressiveDialogPlacement(width: width, maxHeight: maxHeight) {
+                    content
+                        .environment(\.expressiveDialogSpace, proxy.size)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(Text(paneTitle))
+                        .accessibilityAddTraits(.isModal)
+                        // A window that has been dismissed gets no more touches, though it can still be seen.
+                        .allowsHitTesting(isVisible)
+                        .opacity(isVisible ? 1 : 0)
+                        .offset(y: offset)
+                        .animation(isVisible ? ExpressiveDialogMotion.enter : ExpressiveDialogMotion.exit, value: isVisible)
+                }
             }
         }
         .onChange(of: isVisible) { if $0 { hasArrived = true } }
@@ -221,6 +224,20 @@ private struct ExpressiveDialogLayer<Content: View>: View {
     private var offset: CGFloat {
         if isVisible || reduceMotion { return 0 }
         return hasArrived ? ExpressiveDialogMotion.exitOffset : ExpressiveDialogMotion.enterOffset
+    }
+}
+
+private struct ExpressiveDialogSpaceKey: EnvironmentKey {
+    static let defaultValue: CGSize? = nil
+}
+
+extension EnvironmentValues {
+    /// The space a dialog is shown in: the window, less the safe area and the keyboard. Nil outside one.
+    /// ``ExpressiveDialogPlacement`` asks a dialog how high it would be, and one that is to be laid out
+    /// for the height there is, as a time picker is on a phone on its side, has to know that before.
+    var expressiveDialogSpace: CGSize? {
+        get { self[ExpressiveDialogSpaceKey.self] }
+        set { self[ExpressiveDialogSpaceKey.self] = newValue }
     }
 }
 
