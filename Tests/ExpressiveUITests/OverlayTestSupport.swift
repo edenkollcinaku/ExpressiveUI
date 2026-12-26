@@ -77,13 +77,15 @@ func pressKey(_ key: String, in window: NSWindow) -> Bool {
 /// Presses the button of that name in `content` as VoiceOver does, through its accessibility element.
 /// False when there is no such button or it cannot be pressed.
 @MainActor
-func pressWithVoiceOver<Content: View>(_ name: String, in content: Content) -> Bool {
+func pressWithVoiceOver<Content: View>(
+    _ name: String, in content: Content, settling seconds: TimeInterval = 0.05
+) -> Bool {
     withVoiceOver(in: content) { buttons in
         guard let button = buttons().first(where: { $0.name == name })?.element else { return false }
         let press = NSSelectorFromString("accessibilityPerformPress")
         typealias Press = @convention(c) (NSObject, Selector) -> Bool
         let isPressed = unsafeBitCast(button.method(for: press), to: Press.self)(button, press)
-        settle(0.05)
+        settle(seconds)
         return isPressed
     }
 }

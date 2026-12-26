@@ -42,12 +42,13 @@ stands on (androidx.compose.foundation, androidx.compose.animation, android.widg
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselState.swift
 
 Derived from androidx.compose.material3 (AlertDialog, AppBar, AppBarColumn, AppBarDsl,
-AppBarRow, Badge, BottomSheet, BottomSheetScaffold, ButtonGroup, Card, Checkbox, Chip,
-ExposedDropdownMenu, FloatingActionButton, FloatingActionButtonMenu, FloatingToolbar,
-HorizontalCenterOptically, ListItem, ListItemDefaults, Menu, NavigationBar, NavigationItem,
-NavigationRail, OutlinedTextField, RadioButton, Scaffold, ScrollField, Scrollbar, SearchBar,
-SheetDefaults, ShortNavigationBar, Slider, Snackbar, SnackbarHost, SwipeToDismissBox, Switch,
-Tab, TabRow, TextFieldDefaults, TimePicker, TimePickerDialog, Tooltip, WideNavigationRail,
+AppBarRow, Badge, BottomSheet, BottomSheetScaffold, ButtonGroup, CalendarModel, Card, Checkbox,
+Chip, DateInput, DatePicker, DateRangeInput, DateRangePicker, ExposedDropdownMenu,
+FloatingActionButton, FloatingActionButtonMenu, FloatingToolbar, HorizontalCenterOptically,
+ListItem, ListItemDefaults, Menu, NavigationBar, NavigationItem, NavigationRail,
+OutlinedTextField, RadioButton, Scaffold, ScrollField, Scrollbar, SearchBar, SheetDefaults,
+ShortNavigationBar, Slider, Snackbar, SnackbarHost, SwipeToDismissBox, Switch, Tab, TabRow,
+TextFieldDefaults, TimePicker, TimePickerDialog, Tooltip, WideNavigationRail,
 WideNavigationRailState, internal.BasicTooltip, internal.CircularWavyProgressModifiers,
 internal.Elevation, internal.LinearWavyProgressModifiers, internal.MenuPosition,
 internal.TextFieldImpl, pulltorefresh):
@@ -60,6 +61,13 @@ internal.TextFieldImpl, pulltorefresh):
     Sources/ExpressiveUI/Components/Buttons/ExpressiveButtonGroupLayout.swift
     Sources/ExpressiveUI/Components/Buttons/ExpressiveOpticalCentring.swift
     Sources/ExpressiveUI/Components/Chip/ExpressiveChipLayout.swift
+    Sources/ExpressiveUI/Components/DatePicker/DatePickerCalendar.swift
+    Sources/ExpressiveUI/Components/DatePicker/DatePickerHeader.swift
+    Sources/ExpressiveUI/Components/DatePicker/DatePickerInput.swift
+    Sources/ExpressiveUI/Components/DatePicker/DatePickerLayout.swift
+    Sources/ExpressiveUI/Components/DatePicker/DatePickerLocale.swift
+    Sources/ExpressiveUI/Components/DatePicker/DatePickerModeSwitch.swift
+    Sources/ExpressiveUI/Components/DatePicker/DatePickerMonthModel.swift
     Sources/ExpressiveUI/Components/Dialog/ExpressiveAlert.swift
     Sources/ExpressiveUI/Components/Dialog/ExpressiveDialog.swift
     Sources/ExpressiveUI/Components/Dropdown/ExpressiveDropdownPosition.swift
