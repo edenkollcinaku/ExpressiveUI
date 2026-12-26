@@ -152,7 +152,7 @@ private struct ExpressiveStandardSideSheet<Page: View, Sheet: View>: View {
                     .frame(width: isPresented ? max(width - insets.trailing, 0) : 0, alignment: .leading)
                     .disabled(!isPresented)
                     .expressiveNamedContainer(headline)
-                    .accessibilityHidden(!isPresented)
+                    .expressiveAccessibilityHidden(!isPresented)
             }
             .animation(isPresented ? motion.defaultSpatial : motion.fastEffects, value: isPresented)
         }

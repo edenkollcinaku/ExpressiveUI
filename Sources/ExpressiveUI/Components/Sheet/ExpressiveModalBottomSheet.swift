@@ -160,6 +160,6 @@ struct ExpressiveScrim: View {
             .accessibilityElement()
             .accessibilityLabel(Text(label))
             .accessibilityAddTraits(.isButton)
-            .accessibilityHidden(!isVisible)
+            .expressiveAccessibilityHidden(!isVisible)
     }
 }

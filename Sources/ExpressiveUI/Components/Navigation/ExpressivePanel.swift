@@ -138,7 +138,7 @@ struct ExpressivePanelVisibility: ViewModifier {
         content
             .opacity(isVisible ? 1 : 0)
             .disabled(!isVisible)
-            .accessibilityHidden(!isVisible)
+            .expressiveAccessibilityHidden(!isVisible)
     }
 }
 

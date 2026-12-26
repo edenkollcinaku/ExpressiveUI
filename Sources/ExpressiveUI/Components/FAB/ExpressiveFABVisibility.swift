@@ -65,7 +65,7 @@ private struct FABVisibility: ViewModifier {
             // Neither a finger nor the keyboard can find it any more.
             .disabled(isGone)
         }
-        .accessibilityHidden(!isVisible)
+        .expressiveAccessibilityHidden(!isVisible)
     }
 }
 

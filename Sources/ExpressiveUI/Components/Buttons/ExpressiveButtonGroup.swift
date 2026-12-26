@@ -211,14 +211,14 @@ public struct ExpressiveButtonGroup: View {
                         ExpressiveButtonGroupCell(presses: presses, index: index, minimumWidth: minimumInteractiveSize)
                     )
                     .disabled(!item.isEnabled || hidden.contains(index))
-                    .accessibilityHidden(hidden.contains(index))
+                    .expressiveAccessibilityHidden(hidden.contains(index))
                     .background { ExpressiveHiddenItemReporter(index: index) }
                     .clipShape(ExpressiveButtonGroupMask())
                     .layoutValue(key: ExpressiveButtonGroupCell.Traits.self, value: item.traits)
             }
 
             indicator
-                .accessibilityHidden(hidden.isEmpty)
+                .expressiveAccessibilityHidden(hidden.isEmpty)
                 .disabled(hidden.isEmpty)
                 .expressiveDropdownMenu(isPresented: $showsMenu, items: menuItems)
                 .clipShape(ExpressiveButtonGroupMask())

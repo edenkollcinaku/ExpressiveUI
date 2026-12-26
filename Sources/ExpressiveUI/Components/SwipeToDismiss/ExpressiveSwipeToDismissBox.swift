@@ -122,14 +122,14 @@ private struct ExpressiveSwipeToDismissRow<Content: View, Background: View>: Vie
                     value: state.currentValue
                 )
             )
-            .accessibilityHidden(state.settledValue != .settled)
+            .expressiveAccessibilityHidden(state.settledValue != .settled)
             .background {
                 background(state)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     // Reachable once the row has gone, in case there is a way back in it. As a
                     // container, or a plain colour would be a nameless element.
                     .accessibilityElement(children: .contain)
-                    .accessibilityHidden(state.settledValue == .settled)
+                    .expressiveAccessibilityHidden(state.settledValue == .settled)
             }
             .background { measure }
             .background { clock }

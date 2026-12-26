@@ -379,7 +379,7 @@ private struct FABMenuRow: View {
             .opacity(isGone ? 0 : opacity)
             .preference(key: FABMenuHasVisibleItems.self, value: !isGone)
         }
-        .accessibilityHidden(!isVisible)
+        .expressiveAccessibilityHidden(!isVisible)
     }
 
     private var label: some View {

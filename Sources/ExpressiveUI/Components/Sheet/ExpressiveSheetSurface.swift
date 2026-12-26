@@ -141,6 +141,6 @@ private struct ExpressiveSheetPlacement: ViewModifier {
             // Its shadow would still show along the bottom of the screen.
             .opacity(offset >= hidden ? 0 : 1)
             // Out of sight is out of reach on Android, and VoiceOver goes wherever it is not told not to.
-            .accessibilityHidden(offset >= hidden)
+            .expressiveAccessibilityHidden(offset >= hidden)
     }
 }

@@ -309,7 +309,7 @@ private struct ExpressiveNavigationItemContent<Label: View, Icon: View, Badge: V
                         isSelected: isSelected, animation: isBaseline ? motion.defaultEffects : nil
                     )
                 )
-                .accessibilityHidden(label != nil && showsLabel)
+                .expressiveAccessibilityHidden(label != nil && showsLabel)
                 .expressiveBadge { badge }
                 // A badge too wide for the gap goes over the label, except in a wide rail.
                 .zIndex(isWideRail ? 0 : 1)

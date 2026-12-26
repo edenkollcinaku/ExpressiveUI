@@ -245,7 +245,7 @@ private struct ExpressiveVerticalReveal<Content: View>: View, Animatable {
         .allowsHitTesting(isShown)
         // As a container. Otherwise saying that it is not hidden makes a nameless element of it.
         .accessibilityElement(children: .contain)
-        .accessibilityHidden(!isShown)
+        .expressiveAccessibilityHidden(!isShown)
     }
 }
 
