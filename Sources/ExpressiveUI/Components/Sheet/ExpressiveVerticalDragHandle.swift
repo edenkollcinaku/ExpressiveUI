@@ -53,11 +53,28 @@ public struct ExpressiveVerticalDragHandle: View {
             .expressiveStateLayer(contentColor, in: shape, isPressed: isPressed, isDragged: isDragged)
             .expressiveInteractiveSize()
             .contentShape(Rectangle())
+            .modifier(ExpressiveResizePointer())
             // Compose's `pressable`. Not a button, which on a Mac keeps the drag that the page has put
             // on the handle to itself. This is a press that never comes to anything, so it is in
             // nobody's way.
             .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 8) {} onPressingChanged: { isPressed = $0 }
             .accessibilityElement()
+    }
+}
+
+/// The pointer that a Mac has over anything that is dragged sideways to resize it.
+private struct ExpressiveResizePointer: ViewModifier {
+    func body(content: Content) -> some View {
+        #if canImport(AppKit)
+        content.onContinuousHover { phase in
+            switch phase {
+            case .active: NSCursor.resizeLeftRight.set()
+            case .ended: NSCursor.arrow.set()
+            }
+        }
+        #else
+        content
+        #endif
     }
 }
 
