@@ -1,27 +1,23 @@
 import CoreGraphics
 import Foundation
 
-/// One of Material's shapes, as a radius for every angle.
+/// One of the loading indicator's shapes, with its radius for every angle.
 ///
-/// ``ExpressiveRoundedPolygon`` already holds every one of Material's shapes exactly, as cubic
-/// curves. This is a second, lossy reading of the same thing, and it exists only for the loading
-/// indicator's morph.
+/// This came before ``ExpressiveRoundedPolygon`` and ``ExpressiveMorph``, when the only way to turn
+/// one shape into another was to blend their radii. It is kept so that a sequence written with it
+/// still works: each shape has the exact polygon behind it, and that is what is drawn and morphed.
+/// For anything new use ``ExpressiveMaterialShapes``, which has all thirty-five.
 ///
-/// Android tweens between two shapes with `Morph`, which pairs up the cubics of one outline with
-/// those of the other before interpolating them. Nothing like that exists here. What the shapes in
-/// the indicator's sequence have in common instead is that each is *star-shaped about its centre*:
-/// a ray from the middle crosses the outline exactly once. That makes each one expressible as
-/// `radius(atAngle:)` — and it makes morphing between any two a straight interpolation of those
-/// radii at matching angles, with no vertex matching to get wrong and no way for a shape to turn
-/// inside out on the way.
-///
-/// Only the seven shapes the indicator uses are offered here, because only those seven are
-/// star-shaped. A clover leaf or a bun overhangs its own centre and cannot be stored this way. For
-/// anything that is drawn rather than morphed, use ``ExpressiveMaterialShapes``.
+/// The radius only describes a shape that is *star-shaped about its centre*, one whose outline a ray
+/// from the middle crosses exactly once. The seven here all are.
 public struct ExpressiveMaterialShape: Sendable {
-    let radius: @Sendable (_ angle: Double) -> Double
+    /// The shape itself.
+    public let polygon: ExpressiveRoundedPolygon
 
-    init(radius: @escaping @Sendable (_ angle: Double) -> Double) {
+    private let radius: @Sendable (_ angle: Double) -> Double
+
+    private init(_ polygon: ExpressiveRoundedPolygon, radius: @escaping @Sendable (_ angle: Double) -> Double) {
+        self.polygon = polygon
         self.radius = radius
     }
 
@@ -32,10 +28,6 @@ public struct ExpressiveMaterialShape: Sendable {
     }
 
     /// The radius-per-angle reading of a polygon, taken by walking its curves.
-    ///
-    /// This is where the port stops being exact and starts being a representation: a shape that is
-    /// not star-shaped about its centre loses whatever part of itself hides behind a nearer edge.
-    /// Every shape used below is star-shaped, so nothing is lost for these.
     static func polygon(_ polygon: ExpressiveRoundedPolygon) -> ExpressiveMaterialShape {
         var points: [CGPoint] = []
         for cubic in polygon.cubics where !cubic.isZeroLength {
@@ -49,7 +41,7 @@ public struct ExpressiveMaterialShape: Sendable {
                 points.append(cubic.point(at: Double(step) / Double(steps)))
             }
         }
-        return outline(points, centre: polygon.centre)
+        return ExpressiveMaterialShape(polygon, radius: radii(of: points, centre: polygon.centre))
     }
 
     private static func distance(_ a: CGPoint, _ b: CGPoint) -> Double {
@@ -57,9 +49,10 @@ public struct ExpressiveMaterialShape: Sendable {
     }
 
     /// Built from a polyline: each point is turned into an angle and a radius, and the radii are
-    /// scaled so the furthest is 1 — which is what keeps a morph between two shapes a change of
-    /// shape rather than a resize.
-    static func outline(_ points: [CGPoint], centre: CGPoint) -> ExpressiveMaterialShape {
+    /// scaled so the furthest is 1.
+    private static func radii(
+        of points: [CGPoint], centre: CGPoint
+    ) -> @Sendable (_ angle: Double) -> Double {
         // Straight edges have to be walked, not just sampled at their ends: interpolating radius
         // between two vertices bows the edge outward, which is what turns a pentagon into a blob.
         var dense: [CGPoint] = []
@@ -86,10 +79,10 @@ public struct ExpressiveMaterialShape: Sendable {
         polar.sort { $0.angle < $1.angle }
 
         let longest = polar.map(\.radius).max() ?? 1
-        guard longest > 0, polar.count > 1 else { return .circle }
+        guard longest > 0, polar.count > 1 else { return { _ in 1 } }
         let normalised = polar.map { (angle: $0.angle, radius: $0.radius / longest) }
 
-        return ExpressiveMaterialShape { angle in
+        return { angle in
             var query = angle.truncatingRemainder(dividingBy: 2 * .pi)
             if query < 0 { query += 2 * .pi }
 
@@ -112,10 +105,12 @@ public struct ExpressiveMaterialShape: Sendable {
         }
     }
 
-    /// The same shape, turned by `rotation` radians.
+    /// The same shape, turned clockwise by `rotation` radians.
     public func rotated(by rotation: Double) -> ExpressiveMaterialShape {
         let radius = self.radius
-        return ExpressiveMaterialShape { angle in radius(angle - rotation) }
+        return ExpressiveMaterialShape(polygon.rotated(byDegrees: rotation * 180 / .pi)) { angle in
+            radius(angle - rotation)
+        }
     }
 }
 
@@ -123,7 +118,7 @@ public extension ExpressiveMaterialShape {
     /// `MaterialShapes.Circle`. Given exactly rather than sampled — a circle's radius is its
     /// radius at every angle, and the ten-sided polygon Material builds it from is only an
     /// approximation of that.
-    static let circle = ExpressiveMaterialShape { _ in 1 }
+    static let circle = ExpressiveMaterialShape(ExpressiveMaterialShapes.circle) { _ in 1 }
 
     /// `MaterialShapes.Oval`.
     static let oval = polygon(ExpressiveMaterialShapes.oval)
@@ -155,71 +150,17 @@ public extension ExpressiveMaterialShape {
     static let determinateSequence: [ExpressiveMaterialShape] = [.circle, .softBurst]
 }
 
-
 public extension Array where Element == ExpressiveMaterialShape {
     /// The path of `self[index]` morphed `progress` of the way into the next shape, drawn to fill
-    /// `rect`. Sampling both shapes at the same angles is what makes the tween well behaved: no
-    /// vertex matching to get wrong, and a shape never turns inside out on its way to the next one.
+    /// `rect`. ``ExpressiveMorph`` does the same without working out the match again each time.
     func morphedPath(index: Int, progress: Double, in rect: CGRect) -> CGPath {
-        let path = CGMutablePath()
-        guard !isEmpty else { return path }
-
-        let from = self[index % count]
-        let to = self[(index + 1) % count]
-        let centre = CGPoint(x: rect.midX, y: rect.midY)
-        let scale = Swift.min(rect.width, rect.height) / 2
-        let samples = 240
-
-        var radii = (0..<samples).map { step -> Double in
-            let angle = 2 * .pi * Double(step) / Double(samples)
-            let start = from.radius(angle)
-            return start + (to.radius(angle) - start) * progress
-        }
-        radii = Self.smoothedMidMorph(radii, progress: progress)
-
-        for (step, radius) in radii.enumerated() {
-            let angle = 2 * .pi * Double(step) / Double(samples)
-            let point = CGPoint(
-                x: centre.x + CGFloat(cos(angle) * radius) * scale,
-                y: centre.y + CGFloat(sin(angle) * radius) * scale
-            )
-            if step == 0 {
-                path.move(to: point)
-            } else {
-                path.addLine(to: point)
-            }
-        }
-        path.closeSubpath()
-        return path
-    }
-
-    /// Rounds off the ripple that appears halfway through a morph between two shapes with different
-    /// numbers of lobes.
-    ///
-    /// Nine lobes fading into ten do not line up, and their sum beats: the in-between shape grows
-    /// small extra bumps that belong to neither end. Android does not have this problem because
-    /// `Morph` matches the two outlines feature by feature before it tweens them. Blurring the
-    /// radii instead is the cheap equivalent — and it is applied by how far into the morph we are,
-    /// peaking in the middle and vanishing at both ends, so the shapes themselves are drawn exactly
-    /// as defined and only the passage between them is softened.
-    private static func smoothedMidMorph(_ radii: [Double], progress: Double) -> [Double] {
-        let midway = sin(.pi * Swift.min(Swift.max(progress, 0), 1))
-        guard midway > 0.001, radii.count > 8 else { return radii }
-
-        let reach = Int((Double(radii.count) / 26 * midway).rounded())
-        guard reach > 0 else { return radii }
-
-        return radii.indices.map { index in
-            var total = 0.0
-            var weight = 0.0
-            for offset in -reach...reach {
-                // A triangular kernel, wrapped: the outline is a loop with no first or last point.
-                let w = 1 - Double(abs(offset)) / Double(reach + 1)
-                let i = ((index + offset) % radii.count + radii.count) % radii.count
-                total += radii[i] * w
-                weight += w
-            }
-            return total / weight
-        }
+        guard !isEmpty else { return CGMutablePath() }
+        let from = self[index % count].polygon
+        let to = self[(index + 1) % count].polygon
+        let side = Swift.min(rect.width, rect.height)
+        return ExpressiveMorph(from: from, to: to)
+            .shape(progress: progress)
+            .path(in: CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side))
+            .cgPath
     }
 }
