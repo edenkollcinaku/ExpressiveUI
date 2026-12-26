@@ -41,16 +41,21 @@ stands on (androidx.compose.foundation, androidx.compose.animation, android.widg
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselParallax.swift
     Sources/ExpressiveUI/Components/Carousel/ExpressiveCarouselState.swift
 
-Derived from androidx.compose.material3 (AlertDialog, Badge, BottomSheet, BottomSheetScaffold,
-ButtonGroup, Card, Checkbox, Chip, FloatingActionButton, FloatingActionButtonMenu,
-HorizontalCenterOptically, ListItem, ListItemDefaults, Menu, NavigationBar, NavigationItem,
-NavigationRail, OutlinedTextField, RadioButton, ScrollField, Scrollbar, SheetDefaults,
+Derived from androidx.compose.material3 (AlertDialog, AppBar, AppBarColumn, AppBarDsl,
+AppBarRow, Badge, BottomSheet, BottomSheetScaffold, ButtonGroup, Card, Checkbox, Chip,
+FloatingActionButton, FloatingActionButtonMenu, FloatingToolbar, HorizontalCenterOptically,
+ListItem, ListItemDefaults, Menu, NavigationBar, NavigationItem, NavigationRail,
+OutlinedTextField, RadioButton, Scaffold, ScrollField, Scrollbar, SheetDefaults,
 ShortNavigationBar, Slider, Snackbar, SnackbarHost, SwipeToDismissBox, Switch, Tab, TabRow,
 TextFieldDefaults, Tooltip, WideNavigationRail, WideNavigationRailState, internal.BasicTooltip,
 internal.CircularWavyProgressModifiers, internal.Elevation,
 internal.LinearWavyProgressModifiers, internal.MenuPosition, internal.TextFieldImpl,
 pulltorefresh):
 
+    Sources/ExpressiveUI/Components/AppBar/ExpressiveBottomAppBar.swift
+    Sources/ExpressiveUI/Components/AppBar/ExpressiveTopAppBar.swift
+    Sources/ExpressiveUI/Components/AppBar/ExpressiveTopAppBarLayout.swift
+    Sources/ExpressiveUI/Components/AppBar/ExpressiveTopAppBarState.swift
     Sources/ExpressiveUI/Components/Badge/ExpressiveBadge.swift (placement)
     Sources/ExpressiveUI/Components/Buttons/ExpressiveButtonGroupLayout.swift
     Sources/ExpressiveUI/Components/Buttons/ExpressiveOpticalCentring.swift
@@ -73,6 +78,7 @@ pulltorefresh):
     Sources/ExpressiveUI/Components/Progress/ExpressiveLinearWave.swift
     Sources/ExpressiveUI/Components/PullToRefresh/ExpressivePullToRefresh.swift
     Sources/ExpressiveUI/Components/PullToRefresh/ExpressivePullToRefreshIndicator.swift
+    Sources/ExpressiveUI/Components/Scaffold/ExpressiveScaffold.swift
     Sources/ExpressiveUI/Components/ScrollField/ExpressiveScrollField.swift
     Sources/ExpressiveUI/Components/Scrollbar/ExpressiveScrollbar.swift
     Sources/ExpressiveUI/Components/Selection/ExpressiveCheckbox.swift
@@ -90,10 +96,15 @@ pulltorefresh):
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldDecoration.swift
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldGeometry.swift
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldLayout.swift
+    Sources/ExpressiveUI/Components/Toolbar/ExpressiveAppBarRow.swift
+    Sources/ExpressiveUI/Components/Toolbar/ExpressiveToolbarExpansion.swift
+    Sources/ExpressiveUI/Components/Toolbar/ExpressiveToolbarLayout.swift
+    Sources/ExpressiveUI/Components/Toolbar/ExpressiveToolbarScrollBehavior.swift
     Sources/ExpressiveUI/Components/Tooltip/ExpressiveTooltip.swift
     Sources/ExpressiveUI/Components/Tooltip/ExpressiveTooltipPosition.swift
     Sources/ExpressiveUI/Components/Tooltip/ExpressiveTooltipPresentation.swift
     Sources/ExpressiveUI/Components/Tooltip/ExpressiveTooltipState.swift
+    Sources/ExpressiveUI/Theme/ExpressiveBarSettling.swift
     Sources/ExpressiveUI/Theme/ExpressiveSurface.swift (elevation per state and its timing)
 
 Derived from AnchoredDraggable and SnapFlingBehavior in androidx.compose.foundation.gestures, and

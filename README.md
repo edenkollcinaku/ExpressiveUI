@@ -99,7 +99,10 @@ ContentView()
 | Navigation drawer | `ExpressiveModalNavigationDrawer`, `ExpressiveDismissibleNavigationDrawer`, `ExpressivePermanentNavigationDrawer` | [Docs/NavigationDrawer.md](Docs/NavigationDrawer.md) |
 | Tabs | `ExpressiveTabRow`, `ExpressiveTab` | [Docs/Tabs.md](Docs/Tabs.md) |
 | Search | `ExpressiveSearchBar` | [Docs/Search.md](Docs/Search.md) |
-| Toolbar | `ExpressiveDockedToolbar`, `ExpressiveFloatingToolbar` | [Docs/Toolbar.md](Docs/Toolbar.md) |
+| Toolbar | `ExpressiveDockedToolbar`, `ExpressiveFloatingToolbar`, `ExpressiveAppBarRow`, `ExpressiveAppBarColumn` | [Docs/Toolbar.md](Docs/Toolbar.md) |
+| Top app bar | `ExpressiveTopAppBar` | [Docs/AppBar.md](Docs/AppBar.md) |
+| Bottom app bar | `ExpressiveBottomAppBar` | [Docs/BottomAppBar.md](Docs/BottomAppBar.md) |
+| Scaffold | `ExpressiveScaffold` | [Docs/Scaffold.md](Docs/Scaffold.md) |
 | Dialogs | `.expressiveAlert`, `.expressiveDialog`, `.expressiveFullScreenDialog` | [Docs/Dialog.md](Docs/Dialog.md) |
 | Bottom sheet | `.expressiveBottomSheet`, `ExpressiveBottomSheetScaffold` | [Docs/BottomSheet.md](Docs/BottomSheet.md) |
 | Side sheet | `.expressiveSideSheet` | [Docs/SideSheet.md](Docs/SideSheet.md) |
