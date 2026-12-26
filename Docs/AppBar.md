@@ -108,6 +108,12 @@ List(messages) { … }
 A collapsing bar does not work above the scroll view in a `VStack`. It always takes up as much room as it does
 when it is whole, and only looks shorter.
 
+### In a navigation stack
+
+The bar takes the place of the system's, so hide that one with `.toolbar(.hidden, for: .navigationBar)` and
+give this bar a back button that calls `dismiss`. iOS switches the swipe back from the edge of the screen off
+together with its own bar, whatever is there instead.
+
 ## Geometry
 
 | Token | Value |
