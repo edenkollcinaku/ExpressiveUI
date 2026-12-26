@@ -59,7 +59,8 @@ public struct ExpressiveSwitchStyle: ToggleStyle {
 
     /// Puts any view in the thumb, which draws it in the icon's colour. Material's icons are 16pt.
     ///
-    /// Leave `unchecked` out for a thumb that is small and empty while off.
+    /// Leave `unchecked` out for a thumb that is small and empty while off. It is as small for as long as
+    /// `unchecked` has nothing in it, as with an `if` that is not met.
     public init<Checked: View, Unchecked: View>(
         colors: ExpressiveSwitchColors = ExpressiveSwitchColors(),
         isInteractive: Bool = true,
@@ -68,8 +69,8 @@ public struct ExpressiveSwitchStyle: ToggleStyle {
     ) {
         self.colors = colors
         self.isInteractive = isInteractive
-        checkedContent = Checked.self == EmptyView.self ? nil : AnyView(checked())
-        uncheckedContent = Unchecked.self == EmptyView.self ? nil : AnyView(unchecked())
+        checkedContent = AnyView(checked())
+        uncheckedContent = AnyView(unchecked())
     }
 
     public func makeBody(configuration: Configuration) -> some View {
@@ -100,7 +101,6 @@ public struct ExpressiveSwitchStyle: ToggleStyle {
 
     @ViewBuilder
     private func control(_ configuration: Configuration) -> some View {
-        let content = configuration.isOn ? checkedContent : uncheckedContent
         if isInteractive {
             Button {
                 configuration.isOn.toggle()
@@ -108,12 +108,20 @@ public struct ExpressiveSwitchStyle: ToggleStyle {
                 EmptyView()
             }
             .buttonStyle(ExpressivePressStyle { _, isPressed in
-                ExpressiveSwitchFace(isOn: configuration.isOn, isPressed: isPressed, content: content, colors: colors)
+                face(isOn: configuration.isOn, isPressed: isPressed)
                     .expressiveInteractiveSize()
             })
         } else {
-            ExpressiveSwitchFace(isOn: configuration.isOn, isPressed: false, content: content, colors: colors)
+            face(isOn: configuration.isOn, isPressed: false)
                 .allowsHitTesting(false)
+        }
+    }
+
+    private func face(isOn: Bool, isPressed: Bool) -> some View {
+        let content = isOn ? checkedContent : uncheckedContent
+        // `ThumbNode` finds out by measuring it. The size of the thumb rests on that.
+        return ExpressiveSlotReader(slot: content) { isFilled in
+            ExpressiveSwitchFace(isOn: isOn, isPressed: isPressed, content: isFilled ? content : nil, colors: colors)
         }
     }
 }
@@ -144,6 +152,17 @@ public extension ToggleStyle where Self == ExpressiveSwitchStyle {
     ) -> ExpressiveSwitchStyle {
         ExpressiveSwitchStyle(colors: colors, isInteractive: isInteractive, checked: checked, unchecked: unchecked)
     }
+}
+
+public extension View {
+    /// `toggleStyle(_:)` for this one style, which lets a closure after `.expressive` be a whole view builder.
+    ///
+    /// Swift reads the closures after a leading dot as view builders only where it knows the type before
+    /// the dot. SwiftUI's own `toggleStyle(_:)` takes any style, and there an `if` without an `else`, or a
+    /// second view, did not compile.
+    func toggleStyle(_ style: ExpressiveSwitchStyle) -> some View { styled(style) }
+
+    private func styled(_ style: some ToggleStyle) -> some View { toggleStyle(style) }
 }
 
 // MARK: - Colours

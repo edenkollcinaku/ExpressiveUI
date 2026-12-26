@@ -113,4 +113,109 @@ final class ExpressiveSwitchTests: XCTestCase {
             size(toggle.toggleStyle(.expressiveCheckbox).labelsHidden(), in: 300), CGSize(width: 48, height: 48)
         )
     }
+
+    // MARK: What is in the thumb
+
+    #if os(macOS)
+    /// How wide the thumb of an off switch is, going by its colour along the middle of the switch.
+    @MainActor
+    private func thumb(_ style: ExpressiveSwitchStyle, isOn: Bool = false) throws -> CGFloat {
+        let toggle = Toggle(isOn: .constant(isOn)) { EmptyView() }.fixedSize().toggleStyle(style)
+        let renderer = ImageRenderer(content: toggle.environment(\.colorScheme, .light))
+        renderer.scale = 4
+        let picture = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+        let red = (0..<picture.pixelsWide).filter { x in
+            // Beside the content, which is 12 at the most.
+            let colour = picture.colorAt(x: x, y: picture.pixelsHigh / 2)
+            return (colour?.redComponent ?? 0) - (colour?.greenComponent ?? 0) > 0.5
+        }
+        return CGFloat((red.last ?? 0) - (red.first ?? 0) + 1) / 4
+    }
+
+    /// A view with nothing in it.
+    private struct Sometimes: View {
+        let isThere: Bool
+        var body: some View { if isThere { Color.blue.frame(width: 4, height: 4) } }
+    }
+
+    private static let red = ExpressiveSwitchColors(uncheckedThumb: Color(red: 1, green: 0, blue: 0))
+
+    /// `ThumbNode` measures what is in the thumb, and what is not there measures nothing.
+    @MainActor
+    func testContentThatTurnsOutEmptyIsNone() throws {
+        for isThere in [false, true] {
+            let size: CGFloat = isThere ? 24 : 16
+            let icon = Color.blue.frame(width: 4, height: 4)
+            XCTAssertEqual(try thumb(.expressive(colors: Self.red) { icon } unchecked: { if isThere { icon } }), size, accuracy: 0.5)
+            XCTAssertEqual(try thumb(.expressive(colors: Self.red) { icon } unchecked: { Sometimes(isThere: isThere) }), size, accuracy: 0.5)
+            XCTAssertEqual(
+                try thumb(ExpressiveSwitchStyle(colors: Self.red) { icon } unchecked: { if isThere { icon } else { EmptyView() } }),
+                size, accuracy: 0.5
+            )
+        }
+        XCTAssertEqual(try thumb(.expressive(colors: Self.red) { Text("A") }), 16, accuracy: 0.5)
+        XCTAssertEqual(try thumb(.expressive(uncheckedSystemImage: "xmark", colors: Self.red)), 24, accuracy: 0.5)
+    }
+
+    /// The thumb springs when its content comes or goes, as it does when the switch is flipped.
+    @MainActor
+    func testTheThumbSpringsAsItsContentComesAndGoes() throws {
+        final class Model: ObservableObject {
+            @Published var hasIcon = false
+            @Published var isOn = false
+        }
+        struct Host: View {
+            @ObservedObject var model: Model
+
+            var body: some View {
+                Toggle(isOn: $model.isOn) { EmptyView() }
+                    .toggleStyle(.expressive(colors: .init(
+                        checkedThumb: Color(red: 1, green: 0, blue: 0), uncheckedThumb: Color(red: 1, green: 0, blue: 0)
+                    )) { EmptyView() } unchecked: { if model.hasIcon { Color.clear } })
+                    .fixedSize()
+                    .environment(\.colorScheme, .light)
+                    .expressiveMotion(.slow)
+            }
+        }
+        let model = Model()
+        let window = offscreenWindow(Host(model: model), size: CGSize(width: 100, height: 100))
+        defer { window.close() }
+        /// Where the thumb begins and ends.
+        func thumb() throws -> (CGFloat, CGFloat) {
+            let points = try stride(from: CGFloat(24), to: 76, by: 0.5).filter { x in
+                let colour = try colour(at: CGRect(x: x, y: 50, width: 0, height: 0), in: window)
+                return colour.redComponent - colour.greenComponent > 0.5
+            }
+            return (try XCTUnwrap(points.first) - 24, try XCTUnwrap(points.last) - 24)
+        }
+        XCTAssertEqual(try thumb().1 - thumb().0, 16, accuracy: 1)
+        model.hasIcon = true
+        settle(0.5)
+        XCTAssertEqual(try thumb().1 - thumb().0, 18, accuracy: 1.5, "it did not spring")
+        model.isOn = true
+        settle(0.5)
+        XCTAssertGreaterThan(try thumb().0, 6)
+        XCTAssertLessThan(try thumb().0, 20, "it is at the other end already")
+    }
+    #endif
+
+    /// Every way to fill the thumb behind the leading dot.
+    @MainActor
+    func testTheCallSitesCompile() {
+        let isThere = false
+        let toggle = Toggle("Reminders", isOn: .constant(true))
+        _ = toggle.toggleStyle(.expressive { if isThere { Text("A") } })
+        _ = toggle.toggleStyle(.expressive { if isThere { Text("A") } } unchecked: { if isThere { Text("B") } })
+        _ = toggle.toggleStyle(.expressive { Text("A") } unchecked: { if isThere { Text("B") } })
+        _ = toggle.toggleStyle(.expressive(isInteractive: false) { if isThere { Text("A") } } unchecked: { Text("B") })
+        _ = toggle.toggleStyle(.expressive { if isThere { Text("A") } else { Image(systemName: "moon") } })
+        _ = toggle.toggleStyle(.expressive {
+            Text("A")
+            switch isThere {
+            case true: Text("B")
+            case false: EmptyView()
+            }
+        })
+        _ = toggle.toggleStyle(ExpressiveSwitchStyle { if isThere { Text("A") } } unchecked: { if isThere { Text("B") } })
+    }
 }

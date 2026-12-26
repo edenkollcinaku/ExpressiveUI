@@ -42,6 +42,14 @@ Any view can go in the handle. It is drawn in the icon's colour, and Material's 
 })
 ```
 
+An icon that is there only at times makes the handle large only at those times:
+
+```swift
+.toggleStyle(.expressive { EmptyView() } unchecked: {
+    if isLocked { Image("lock").resizable().frame(width: 16, height: 16) }
+})
+```
+
 ## States
 
 ![Off and on, enabled and disabled, in light and dark](Images/switch-states.png)
