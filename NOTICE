@@ -47,10 +47,10 @@ FloatingActionButton, FloatingActionButtonMenu, FloatingToolbar, HorizontalCente
 ListItem, ListItemDefaults, Menu, NavigationBar, NavigationItem, NavigationRail,
 OutlinedTextField, RadioButton, Scaffold, ScrollField, Scrollbar, SheetDefaults,
 ShortNavigationBar, Slider, Snackbar, SnackbarHost, SwipeToDismissBox, Switch, Tab, TabRow,
-TextFieldDefaults, Tooltip, WideNavigationRail, WideNavigationRailState, internal.BasicTooltip,
-internal.CircularWavyProgressModifiers, internal.Elevation,
-internal.LinearWavyProgressModifiers, internal.MenuPosition, internal.TextFieldImpl,
-pulltorefresh):
+TextFieldDefaults, TimePicker, TimePickerDialog, Tooltip, WideNavigationRail,
+WideNavigationRailState, internal.BasicTooltip, internal.CircularWavyProgressModifiers,
+internal.Elevation, internal.LinearWavyProgressModifiers, internal.MenuPosition,
+internal.TextFieldImpl, pulltorefresh):
 
     Sources/ExpressiveUI/Components/AppBar/ExpressiveBottomAppBar.swift
     Sources/ExpressiveUI/Components/AppBar/ExpressiveTopAppBar.swift
@@ -96,6 +96,15 @@ pulltorefresh):
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldDecoration.swift
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldGeometry.swift
     Sources/ExpressiveUI/Components/TextField/ExpressiveTextFieldLayout.swift
+    Sources/ExpressiveUI/Components/TimePicker/ExpressiveTimeInput.swift
+    Sources/ExpressiveUI/Components/TimePicker/ExpressiveTimePicker.swift
+    Sources/ExpressiveUI/Components/TimePicker/ExpressiveTimePickerDialog.swift
+    Sources/ExpressiveUI/Components/TimePicker/ExpressiveTimePickerState.swift
+    Sources/ExpressiveUI/Components/TimePicker/ExpressiveTimeScroll.swift
+    Sources/ExpressiveUI/Components/TimePicker/TimeInputEditing.swift
+    Sources/ExpressiveUI/Components/TimePicker/TimePickerClock.swift
+    Sources/ExpressiveUI/Components/TimePicker/TimePickerDial.swift
+    Sources/ExpressiveUI/Components/TimePicker/TimePickerDisplay.swift
     Sources/ExpressiveUI/Components/Toolbar/ExpressiveAppBarRow.swift
     Sources/ExpressiveUI/Components/Toolbar/ExpressiveToolbarExpansion.swift
     Sources/ExpressiveUI/Components/Toolbar/ExpressiveToolbarLayout.swift

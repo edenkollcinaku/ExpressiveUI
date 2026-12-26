@@ -109,6 +109,7 @@ ContentView()
 | Tooltips | `.expressiveTooltip`, `.expressiveRichTooltip` | [Docs/Tooltip.md](Docs/Tooltip.md) |
 | Snackbar | `ExpressiveSnackbarHost`, `ExpressiveSnackbar` | [Docs/Snackbar.md](Docs/Snackbar.md) |
 | Text field | `ExpressiveTextField`, `ExpressiveSecureField` | [Docs/TextField.md](Docs/TextField.md) |
+| Time picker | `ExpressiveTimePicker`, `ExpressiveTimeInput`, `ExpressiveTimeScroll`, `.expressiveTimePickerDialog` | [Docs/TimePicker.md](Docs/TimePicker.md) |
 | Slider | `ExpressiveSlider`, `ExpressiveVerticalSlider`, `ExpressiveRangeSlider` | [Docs/Slider.md](Docs/Slider.md) |
 | Scroll field | `ExpressiveScrollField` | [Docs/ScrollField.md](Docs/ScrollField.md) |
 | Loading indicator | `ExpressiveLoadingIndicator` | [Docs/LoadingIndicator.md](Docs/LoadingIndicator.md) |
