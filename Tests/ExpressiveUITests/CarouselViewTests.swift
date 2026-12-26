@@ -48,6 +48,9 @@ final class CarouselViewTests: XCTestCase {
     /// Sends a wheel's events, one every hundredth of a second: points where it scrolls smoothly, and
     /// notches where it does not.
     private func turn(_ distances: [Int32], isSmooth: Bool = true, in window: NSWindow) throws {
+        // SwiftUI puts it in when it gets to it, which on a busy machine is not at once.
+        let deadline = Date(timeIntervalSinceNow: 3)
+        while probe(in: window.contentView) == nil, Date() < deadline { settle(window) }
         let probe = try XCTUnwrap(probe(in: window.contentView))
         let start = ProcessInfo.processInfo.systemUptime
         for (index, distance) in distances.enumerated() {
