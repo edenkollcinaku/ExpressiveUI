@@ -72,7 +72,7 @@ ContentView()
 | --- | --- | --- |
 | Button | `.buttonStyle(.expressive)` | [Docs/Button.md](Docs/Button.md) |
 | Carousel | `ExpressiveCarousel` | [Docs/Carousel.md](Docs/Carousel.md) |
-| Shapes | `ExpressiveMaterialShapes`, `ExpressiveRoundedPolygon` | [Docs/Shapes.md](Docs/Shapes.md) |
+| Shapes | `ExpressiveMaterialShapes`, `ExpressiveRoundedPolygon`, `ExpressiveMorph` | [Docs/Shapes.md](Docs/Shapes.md) |
 | Switch | `.toggleStyle(.expressive)` | [Docs/Switch.md](Docs/Switch.md) |
 | Checkbox | `.toggleStyle(.expressiveCheckbox)`, `ExpressiveTriStateCheckbox` | [Docs/Checkbox.md](Docs/Checkbox.md) |
 | Radio button | `ExpressiveRadioGroup`, `ExpressiveRadioButton` | [Docs/RadioButton.md](Docs/RadioButton.md) |
@@ -90,6 +90,7 @@ ContentView()
 | Loading indicator | `ExpressiveLoadingIndicator` | [Docs/LoadingIndicator.md](Docs/LoadingIndicator.md) |
 | Progress indicator, linear | `ExpressiveLinearProgressIndicator`, `ExpressiveLinearWavyProgressIndicator` | [Docs/LinearProgressIndicator.md](Docs/LinearProgressIndicator.md) |
 | Progress indicator, circular | `ExpressiveCircularProgressIndicator`, `ExpressiveCircularWavyProgressIndicator` | [Docs/CircularProgressIndicator.md](Docs/CircularProgressIndicator.md) |
+| Pull to refresh | `.expressivePullToRefresh` | [Docs/PullToRefresh.md](Docs/PullToRefresh.md) |
 
 ![All thirty-five Material shapes](Docs/Images/shapes-overview.png)
 
