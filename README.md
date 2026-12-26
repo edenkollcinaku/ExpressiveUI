@@ -42,24 +42,29 @@ struct RootView: View {
 
     var body: some View {
         ContentView()
-            .expressiveColors(
-                ExpressiveColors(
-                    primary: brand(scheme),
-                    onPrimary: onBrand(scheme),
-                    onPrimaryContainer: brand(scheme),
-                    surfaceContainerHighest: elevated(scheme),
-                    outline: outline(scheme)
-                )
-            )
+            .expressiveColors(colors)
+    }
+
+    private var colors: ExpressiveColors {
+        var colors = ExpressiveColors.baseline(for: scheme)
+        colors.primary = brand(scheme)
+        colors.onPrimary = onBrand(scheme)
+        return colors
     }
 }
 ```
 
 Components read the set from the environment, so styling is one call and never per-component.
 
-Motion comes from the same place. `ExpressiveMotion` carries Material's six springs — three for
-things that move, three for things that only change colour — so components animate at the rates the
-spec names rather than at ones tuned by hand.
+Motion, type and corners come from the same place. The six springs are Material's expressive ones
+until you ask for the standard ones, which is what a plain `MaterialTheme` runs on:
+
+```swift
+ContentView()
+    .expressiveMotion(.standard)
+```
+
+[Docs/Theme.md](Docs/Theme.md) covers all of it.
 
 ## Components
 

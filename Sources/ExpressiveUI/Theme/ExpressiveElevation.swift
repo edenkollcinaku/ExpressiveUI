@@ -3,14 +3,13 @@ import SwiftUI
 /// Material's elevation levels, as shadows.
 ///
 /// Android casts these for real: a `Surface` is given a height in dp and the platform lights it with
-/// two sources — a sharp key light close to the shape, and a broad ambient one. SwiftUI has neither,
-/// so each level here is that pair spelled out as two stacked shadows, at the offsets and alphas
-/// Material publishes for them (30% key, 15% ambient).
+/// a broad light high above the screen, plus a faint ambient one. SwiftUI has neither, so each level
+/// here is that pair spelled out as two stacked shadows.
 ///
-/// Two shadows rather than one is not fussiness. A single blurred shadow at the ambient's radius
-/// reads as fog under the shape; the tight key shadow is what makes an edge look like it is *just*
-/// off the surface rather than floating over it — which matters most where two elevated things sit
-/// a couple of points apart and their shadows would otherwise pool in the gap.
+/// The values are fitted to Android's own output rather than taken from the 30% and 15% Material
+/// publishes for the web. Those are far heavier than a phone draws: the same surface at level 3 is
+/// darkened by 17% at its edge on Android, and by twice that with the web's numbers. Each level here
+/// lands on the measured falloff or a little under it, never over.
 public enum ExpressiveElevation: Sendable {
     /// Flat on the surface. No shadow at all.
     case level0
@@ -25,27 +24,25 @@ public enum ExpressiveElevation: Sendable {
     /// `ElevationTokens.Level5` — 12dp.
     case level5
 
-    /// The key light: tight, close, and directly under the shape.
+    /// The light overhead: soft, and falling further below the shape the higher the shape is.
     var key: (radius: CGFloat, y: CGFloat, opacity: Double) {
         switch self {
         case .level0: return (0, 0, 0)
-        case .level1: return (1, 1, 0.30)
-        case .level2: return (1, 1, 0.30)
-        case .level3: return (1.5, 1, 0.30)
-        case .level4: return (1.5, 2, 0.30)
-        case .level5: return (2, 4, 0.30)
+        case .level1: return (0.7, 0.4, 0.14)
+        case .level2: return (2.3, 1.8, 0.14)
+        case .level3: return (4.4, 4.5, 0.15)
+        case .level4: return (5.8, 6.5, 0.15)
+        case .level5: return (8.6, 10, 0.16)
         }
     }
 
-    /// The ambient light: broad, soft, and offset further down.
+    /// The ambient light: a hairline that keeps the top edge legible, where the light overhead casts
+    /// nothing.
     var ambient: (radius: CGFloat, y: CGFloat, opacity: Double) {
         switch self {
-        case .level0: return (0, 0, 0)
-        case .level1: return (1.5, 1, 0.15)
-        case .level2: return (3, 2, 0.15)
-        case .level3: return (4, 4, 0.15)
-        case .level4: return (5, 6, 0.15)
-        case .level5: return (6, 8, 0.15)
+        case .level0, .level1: return (0, 0, 0)
+        case .level2, .level3: return (1, 0, 0.06)
+        case .level4, .level5: return (1.5, 0, 0.06)
         }
     }
 }

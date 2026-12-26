@@ -2,15 +2,19 @@ import SwiftUI
 
 /// The colour roles ExpressiveUI's components read.
 ///
-/// Material 3 names far more roles than this; the type carries only the ones a shipped component
-/// actually paints with, and grows as components land. Each addition is a minor version, and every
-/// role has a baseline value, so a consumer's existing `ExpressiveColors(...)` call keeps compiling.
+/// This is Material 3's whole scheme, role for role, as Compose's `ColorScheme` has it. Every role
+/// added after the first release has a baseline value, so a consumer's existing
+/// `ExpressiveColors(...)` call keeps compiling.
 ///
-/// Supply your own by mapping your app's palette onto it once, near the root:
+/// Supply your own by mapping your app's palette onto it once, near the root. Starting from the
+/// baseline for the scheme in effect is the shortest way to a complete set, because a role you do
+/// not touch is then right in the dark as well:
 ///
 /// ```swift
-/// ContentView()
-///     .expressiveColors(.init(primary: brand, onPrimary: .white, ...))
+/// var colors = ExpressiveColors.baseline(for: colorScheme)
+/// colors.primary = brand
+/// colors.onPrimary = .white
+/// return ContentView().expressiveColors(colors)
 /// ```
 ///
 /// Components resolve the scheme through `@Environment(\.colorScheme)`, so pass the set for the
@@ -66,10 +70,73 @@ public struct ExpressiveColors: Equatable, Sendable {
     /// purple on near-black, which fails contrast; this is the accent picked for that background,
     /// and it is what a snackbar's action label is painted with.
     public var inversePrimary: Color
+    /// The second accent, for the things that should read as related to the primary action without
+    /// being it. A focus ring is drawn in it.
+    public var secondary: Color
+    /// What is legible drawn on `secondary`.
+    public var onSecondary: Color
+    /// The third accent at full strength — a contrasting one, for balance.
+    public var tertiary: Color
+    /// What is legible drawn on `tertiary`.
+    public var onTertiary: Color
+    /// Something is wrong: a text field that failed validation, a badge that wants attention.
+    public var error: Color
+    /// What is legible drawn on `error`.
+    public var onError: Color
+    /// The quiet error surface.
+    public var errorContainer: Color
+    /// What is legible drawn on `errorContainer`.
+    public var onErrorContainer: Color
+    /// The page behind everything. The same tone as `surface` in the baseline schemes.
+    public var background: Color
+    /// What is legible drawn on `background`.
+    public var onBackground: Color
+    /// The page a component sits on, and the container of an app bar that has nothing under it.
+    public var surface: Color
+    /// The older tinted surface. Material kept it, and moved most components to the containers.
+    public var surfaceVariant: Color
+    /// What tonal elevation tints a surface with. The accent, unless you say otherwise.
+    public var surfaceTint: Color
+    /// The surface that stays bright in both schemes.
+    public var surfaceBright: Color
+    /// The surface that stays dim in both schemes.
+    public var surfaceDim: Color
+    /// The step below `surfaceContainerLow`, for a container that has to recede.
+    public var surfaceContainerLowest: Color
+    /// What covers the page behind a modal surface. Black in both schemes; the opacity is the
+    /// component's, 32% for most of them.
+    public var scrim: Color
+    /// An accent container that keeps its tone when the scheme changes.
+    public var primaryFixed: Color
+    /// A stronger `primaryFixed`.
+    public var primaryFixedDim: Color
+    /// What is legible drawn on `primaryFixed` and `primaryFixedDim`.
+    public var onPrimaryFixed: Color
+    /// Lower-emphasis content on the primary fixed roles.
+    public var onPrimaryFixedVariant: Color
+    /// A secondary container that keeps its tone when the scheme changes.
+    public var secondaryFixed: Color
+    /// A stronger `secondaryFixed`.
+    public var secondaryFixedDim: Color
+    /// What is legible drawn on `secondaryFixed` and `secondaryFixedDim`.
+    public var onSecondaryFixed: Color
+    /// Lower-emphasis content on the secondary fixed roles.
+    public var onSecondaryFixedVariant: Color
+    /// A tertiary container that keeps its tone when the scheme changes.
+    public var tertiaryFixed: Color
+    /// A stronger `tertiaryFixed`.
+    public var tertiaryFixedDim: Color
+    /// What is legible drawn on `tertiaryFixed` and `tertiaryFixedDim`.
+    public var onTertiaryFixed: Color
+    /// Lower-emphasis content on the tertiary fixed roles.
+    public var onTertiaryFixedVariant: Color
 
     /// The roles added after the first release carry defaults, so call sites written before they
     /// existed keep compiling. Those defaults are the baseline *light* values, which are wrong in
     /// the dark — pass the set for the scheme in effect, as `baseline(for:)` does.
+    ///
+    /// The roles that default to nil are the same rule written shorter: nil is the baseline light
+    /// value, except `surfaceTint`, which is whatever `primary` is.
     public init(
         primary: Color,
         onPrimary: Color,
@@ -91,7 +158,36 @@ public struct ExpressiveColors: Equatable, Sendable {
         inverseSurface: Color = Color(.sRGB, red: 50 / 255, green: 47 / 255, blue: 53 / 255, opacity: 1),
         inverseOnSurface: Color = Color(.sRGB, red: 245 / 255, green: 239 / 255, blue: 247 / 255, opacity: 1),
         inversePrimary: Color = Color(.sRGB, red: 208 / 255, green: 188 / 255, blue: 255 / 255, opacity: 1),
-        surfaceContainerHigh: Color = Color(.sRGB, red: 236 / 255, green: 230 / 255, blue: 240 / 255, opacity: 1)
+        surfaceContainerHigh: Color = Color(.sRGB, red: 236 / 255, green: 230 / 255, blue: 240 / 255, opacity: 1),
+        secondary: Color? = nil,
+        onSecondary: Color? = nil,
+        tertiary: Color? = nil,
+        onTertiary: Color? = nil,
+        error: Color? = nil,
+        onError: Color? = nil,
+        errorContainer: Color? = nil,
+        onErrorContainer: Color? = nil,
+        background: Color? = nil,
+        onBackground: Color? = nil,
+        surface: Color? = nil,
+        surfaceVariant: Color? = nil,
+        surfaceTint: Color? = nil,
+        surfaceBright: Color? = nil,
+        surfaceDim: Color? = nil,
+        surfaceContainerLowest: Color? = nil,
+        scrim: Color? = nil,
+        primaryFixed: Color? = nil,
+        primaryFixedDim: Color? = nil,
+        onPrimaryFixed: Color? = nil,
+        onPrimaryFixedVariant: Color? = nil,
+        secondaryFixed: Color? = nil,
+        secondaryFixedDim: Color? = nil,
+        onSecondaryFixed: Color? = nil,
+        onSecondaryFixedVariant: Color? = nil,
+        tertiaryFixed: Color? = nil,
+        tertiaryFixedDim: Color? = nil,
+        onTertiaryFixed: Color? = nil,
+        onTertiaryFixedVariant: Color? = nil
     ) {
         self.primary = primary
         self.onPrimary = onPrimary
@@ -112,6 +208,35 @@ public struct ExpressiveColors: Equatable, Sendable {
         self.onPrimaryContainer = onPrimaryContainer
         self.surfaceContainerHighest = surfaceContainerHighest
         self.outline = outline
+        self.secondary = secondary ?? Color(hex: 0x625B71)
+        self.onSecondary = onSecondary ?? .white
+        self.tertiary = tertiary ?? Color(hex: 0x7D5260)
+        self.onTertiary = onTertiary ?? .white
+        self.error = error ?? Color(hex: 0xB3261E)
+        self.onError = onError ?? .white
+        self.errorContainer = errorContainer ?? Color(hex: 0xF9DEDC)
+        self.onErrorContainer = onErrorContainer ?? Color(hex: 0x410E0B)
+        self.background = background ?? Color(hex: 0xFEF7FF)
+        self.onBackground = onBackground ?? Color(hex: 0x1D1B20)
+        self.surface = surface ?? Color(hex: 0xFEF7FF)
+        self.surfaceVariant = surfaceVariant ?? Color(hex: 0xE7E0EC)
+        self.surfaceTint = surfaceTint ?? primary
+        self.surfaceBright = surfaceBright ?? Color(hex: 0xFEF7FF)
+        self.surfaceDim = surfaceDim ?? Color(hex: 0xDED8E1)
+        self.surfaceContainerLowest = surfaceContainerLowest ?? .white
+        self.scrim = scrim ?? .black
+        self.primaryFixed = primaryFixed ?? Color(hex: 0xEADDFF)
+        self.primaryFixedDim = primaryFixedDim ?? Color(hex: 0xD0BCFF)
+        self.onPrimaryFixed = onPrimaryFixed ?? Color(hex: 0x21005D)
+        self.onPrimaryFixedVariant = onPrimaryFixedVariant ?? Color(hex: 0x4F378B)
+        self.secondaryFixed = secondaryFixed ?? Color(hex: 0xE8DEF8)
+        self.secondaryFixedDim = secondaryFixedDim ?? Color(hex: 0xCCC2DC)
+        self.onSecondaryFixed = onSecondaryFixed ?? Color(hex: 0x1D192B)
+        self.onSecondaryFixedVariant = onSecondaryFixedVariant ?? Color(hex: 0x4A4458)
+        self.tertiaryFixed = tertiaryFixed ?? Color(hex: 0xFFD8E4)
+        self.tertiaryFixedDim = tertiaryFixedDim ?? Color(hex: 0xEFB8C8)
+        self.onTertiaryFixed = onTertiaryFixed ?? Color(hex: 0x31111D)
+        self.onTertiaryFixedVariant = onTertiaryFixedVariant ?? Color(hex: 0x633B48)
     }
 }
 
@@ -141,8 +266,47 @@ public extension ExpressiveColors {
         inverseSurface: Color(hex: 0x322F35),
         inverseOnSurface: Color(hex: 0xF5EFF7),
         inversePrimary: Color(hex: 0xD0BCFF),
-        surfaceContainerHigh: Color(hex: 0xECE6F0)
+        surfaceContainerHigh: Color(hex: 0xECE6F0),
+        secondary: Color(hex: 0x625B71),
+        onSecondary: .white,
+        tertiary: Color(hex: 0x7D5260),
+        onTertiary: .white,
+        error: Color(hex: 0xB3261E),
+        onError: .white,
+        errorContainer: Color(hex: 0xF9DEDC),
+        onErrorContainer: Color(hex: 0x410E0B),
+        background: Color(hex: 0xFEF7FF),
+        onBackground: Color(hex: 0x1D1B20),
+        surface: Color(hex: 0xFEF7FF),
+        surfaceVariant: Color(hex: 0xE7E0EC),
+        surfaceBright: Color(hex: 0xFEF7FF),
+        surfaceDim: Color(hex: 0xDED8E1),
+        surfaceContainerLowest: .white,
+        scrim: .black,
+        primaryFixed: Color(hex: 0xEADDFF),
+        primaryFixedDim: Color(hex: 0xD0BCFF),
+        onPrimaryFixed: Color(hex: 0x21005D),
+        onPrimaryFixedVariant: Color(hex: 0x4F378B),
+        secondaryFixed: Color(hex: 0xE8DEF8),
+        secondaryFixedDim: Color(hex: 0xCCC2DC),
+        onSecondaryFixed: Color(hex: 0x1D192B),
+        onSecondaryFixedVariant: Color(hex: 0x4A4458),
+        tertiaryFixed: Color(hex: 0xFFD8E4),
+        tertiaryFixedDim: Color(hex: 0xEFB8C8),
+        onTertiaryFixed: Color(hex: 0x31111D),
+        onTertiaryFixedVariant: Color(hex: 0x633B48)
     )
+
+    /// The light scheme `MaterialExpressiveTheme` uses: the baseline, with the content on the four
+    /// containers lifted from tone 10 to tone 30, so it reads as the accent rather than as black.
+    static let expressiveLight: ExpressiveColors = {
+        var colors = baselineLight
+        colors.onPrimaryContainer = Color(hex: 0x4F378B)
+        colors.onSecondaryContainer = Color(hex: 0x4A4458)
+        colors.onTertiaryContainer = Color(hex: 0x633B48)
+        colors.onErrorContainer = Color(hex: 0x8C1D18)
+        return colors
+    }()
 
     static let baselineDark = ExpressiveColors(
         primary: Color(hex: 0xD0BCFF),
@@ -164,8 +328,57 @@ public extension ExpressiveColors {
         inverseSurface: Color(hex: 0xE6E0E9),
         inverseOnSurface: Color(hex: 0x322F35),
         inversePrimary: Color(hex: 0x6750A4),
-        surfaceContainerHigh: Color(hex: 0x2B2930)
+        surfaceContainerHigh: Color(hex: 0x2B2930),
+        secondary: Color(hex: 0xCCC2DC),
+        onSecondary: Color(hex: 0x332D41),
+        tertiary: Color(hex: 0xEFB8C8),
+        onTertiary: Color(hex: 0x492532),
+        error: Color(hex: 0xF2B8B5),
+        onError: Color(hex: 0x601410),
+        errorContainer: Color(hex: 0x8C1D18),
+        onErrorContainer: Color(hex: 0xF9DEDC),
+        background: Color(hex: 0x141218),
+        onBackground: Color(hex: 0xE6E0E9),
+        surface: Color(hex: 0x141218),
+        surfaceVariant: Color(hex: 0x49454F),
+        surfaceBright: Color(hex: 0x3B383E),
+        surfaceDim: Color(hex: 0x141218),
+        surfaceContainerLowest: Color(hex: 0x0F0D13),
+        scrim: .black,
+        primaryFixed: Color(hex: 0xEADDFF),
+        primaryFixedDim: Color(hex: 0xD0BCFF),
+        onPrimaryFixed: Color(hex: 0x21005D),
+        onPrimaryFixedVariant: Color(hex: 0x4F378B),
+        secondaryFixed: Color(hex: 0xE8DEF8),
+        secondaryFixedDim: Color(hex: 0xCCC2DC),
+        onSecondaryFixed: Color(hex: 0x1D192B),
+        onSecondaryFixedVariant: Color(hex: 0x4A4458),
+        tertiaryFixed: Color(hex: 0xFFD8E4),
+        tertiaryFixedDim: Color(hex: 0xEFB8C8),
+        onTertiaryFixed: Color(hex: 0x31111D),
+        onTertiaryFixedVariant: Color(hex: 0x633B48)
     )
+
+    /// The role that is legible drawn on `container`, or nil if `container` is not a role of this
+    /// scheme. Compose's `contentColorFor`, including its order: a scheme that gives two containers
+    /// the same colour answers with the first one's pair.
+    func contentColor(for container: Color) -> Color? {
+        let pairs: [(Color, Color)] = [
+            (primary, onPrimary), (secondary, onSecondary), (tertiary, onTertiary),
+            (background, onBackground), (error, onError),
+            (primaryContainer, onPrimaryContainer), (secondaryContainer, onSecondaryContainer),
+            (tertiaryContainer, onTertiaryContainer), (errorContainer, onErrorContainer),
+            (inverseSurface, inverseOnSurface), (surface, onSurface),
+            (surfaceVariant, onSurfaceVariant), (surfaceBright, onSurface),
+            (surfaceContainer, onSurface), (surfaceContainerHigh, onSurface),
+            (surfaceContainerHighest, onSurface), (surfaceContainerLow, onSurface),
+            (surfaceContainerLowest, onSurface), (surfaceDim, onSurface),
+            (primaryFixed, onPrimaryFixed), (primaryFixedDim, onPrimaryFixed),
+            (secondaryFixed, onSecondaryFixed), (secondaryFixedDim, onSecondaryFixed),
+            (tertiaryFixed, onTertiaryFixed), (tertiaryFixedDim, onTertiaryFixed),
+        ]
+        return pairs.first { $0.0 == container }?.1
+    }
 }
 
 extension Color {
