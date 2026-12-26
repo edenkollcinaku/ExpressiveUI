@@ -125,7 +125,8 @@ struct ExpressiveFullScreenDialogLayer<Panel: View>: View {
                         .accessibilityLabel(Text(paneTitle))
                         .accessibilityAddTraits(.isModal)
                         .allowsHitTesting(isVisible)
-                        .opacity(isVisible || (fills && !reduceMotion) ? 1 : 0)
+                        // Not nothing, as in ``ExpressiveDialogLayer``.
+                        .opacity(isVisible || (fills && !reduceMotion) ? 1 : 0.01)
                         .offset(y: offset(fills: fills, height: window.height))
                         .animation(animation(fills: fills), value: isVisible)
                 }

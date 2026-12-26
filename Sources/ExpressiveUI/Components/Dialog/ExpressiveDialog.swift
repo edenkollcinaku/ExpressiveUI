@@ -209,7 +209,9 @@ private struct ExpressiveDialogLayer<Content: View>: View {
                         .accessibilityAddTraits(.isModal)
                         // A window that has been dismissed gets no more touches, though it can still be seen.
                         .allowsHitTesting(isVisible)
-                        .opacity(isVisible ? 1 : 0)
+                        // Not nothing: what SwiftUI meets fully transparent it leaves out of the focus, and
+                        // does not take in again when it has faded in.
+                        .opacity(isVisible ? 1 : 0.01)
                         .offset(y: offset)
                         .animation(isVisible ? ExpressiveDialogMotion.enter : ExpressiveDialogMotion.exit, value: isVisible)
                 }

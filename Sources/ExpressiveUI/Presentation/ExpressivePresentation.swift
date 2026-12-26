@@ -41,6 +41,10 @@ private struct ExpressivePresentationDismissKey: EnvironmentKey {
     static let defaultValue: () -> Void = {}
 }
 
+private struct ExpressiveLayerHasEnvironmentKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     /// Whether the layer this view was presented in is on screen, as opposed to arriving or leaving.
     /// True where nothing presented it, so a dialog drawn inline is simply there.
@@ -66,6 +70,12 @@ extension EnvironmentValues {
     var expressivePresentationDismiss: () -> Void {
         get { self[ExpressivePresentationDismissKey.self] }
         set { self[ExpressivePresentationDismissKey.self] = newValue }
+    }
+
+    /// Whether the environment around the inner view of a layer has reached what is in it.
+    fileprivate var expressiveLayerHasEnvironment: Bool {
+        get { self[ExpressiveLayerHasEnvironmentKey.self] }
+        set { self[ExpressiveLayerHasEnvironmentKey.self] = newValue }
     }
 }
 
@@ -146,7 +156,7 @@ private struct ExpressivePresentedLayer<Layer: View>: View {
             // Said again on its own: under an environment copied whole from another view tree, a
             // disabled button on the Mac still acts on a click.
             .environment(\.isEnabled, environment.isEnabled)
-            .environment(\.self, environment)
+            .expressiveEnvironment(of: environment)
     }
 }
 
@@ -383,6 +393,43 @@ private struct ExpressivePresenter<Layer: View>: UIViewRepresentable {
     }
 }
 
+extension View {
+    /// Shows this in a hosting view of its own, inside the one of the layer's window.
+    ///
+    /// An environment that is copied whole has things in it that SwiftUI keeps there for itself, and where
+    /// to look for the focus is one: nothing in a layer but a text field could have the keyboard. A hosting
+    /// view inside another is handed the environment around it, and sees to the focus itself.
+    fileprivate func expressiveEnvironment(of page: EnvironmentValues) -> some View {
+        ExpressiveInnerLayer(content: AnyView(modifier(ExpressiveInnerEnvironment(page: page))))
+            .ignoresSafeArea()
+            .environment(\.expressiveLayerHasEnvironment, true)
+            .environment(\.self, page)
+    }
+}
+
+private struct ExpressiveInnerLayer: UIViewControllerRepresentable {
+    let content: AnyView
+
+    func makeUIViewController(context: Context) -> UIHostingController<AnyView> {
+        let host = UIHostingController(rootView: content)
+        host.view.backgroundColor = .clear
+        return host
+    }
+
+    func updateUIViewController(_ host: UIHostingController<AnyView>, context: Context) { host.rootView = content }
+}
+
+/// Copies the page's environment after all, where a hosting view was not handed the one around it.
+private struct ExpressiveInnerEnvironment: ViewModifier {
+    @Environment(\.expressiveLayerHasEnvironment) private var isHere
+
+    let page: EnvironmentValues
+
+    func body(content: Content) -> some View {
+        if isHere { content } else { content.environment(\.self, page) }
+    }
+}
+
 /// Fills the presenting view, so its frame is the anchor's.
 final class ExpressiveAnchorView: UIView {
     var onMove: ((CGRect) -> Void)?
@@ -480,6 +527,10 @@ final class ExpressiveLayerWindow {
 
     func layOut() {
         host.view.layoutIfNeeded()
+        // A layer that takes the focus takes the keyboard down with it.
+        guard !takesFocus else { return }
+        host.makeRoomForKeyboard()
+        host.view.layoutIfNeeded()
     }
 
     /// A layer that no longer stands between the page and the reader has nothing to type in either.
@@ -513,8 +564,15 @@ final class ExpressiveLayerWindow {
     }
 }
 
+/// Something open in a layer that Escape closes before the layer.
+@MainActor
+protocol ExpressiveEscapable: AnyObject {
+    func escape()
+}
+
 final class ExpressiveLayerHost: UIHostingController<AnyView> {
     var onDismissRequest: () -> Void = {}
+    weak var escapable: ExpressiveEscapable?
     weak var presenter: UIWindow?
 
     /// The page's own choices, so that a dialog arriving does not restyle the status bar over it.
@@ -533,7 +591,7 @@ final class ExpressiveLayerHost: UIHostingController<AnyView> {
         let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(requestDismissal))
         escape.wantsPriorityOverSystemBehavior = true
         // The layer's own shortcuts come first, so that Escape can be the Cancel button's.
-        return (super.keyCommands ?? []) + [escape]
+        return escapable == nil ? (super.keyCommands ?? []) + [escape] : [escape] + (super.keyCommands ?? [])
     }
 
     override var canBecomeFirstResponder: Bool { true }
@@ -543,7 +601,31 @@ final class ExpressiveLayerHost: UIHostingController<AnyView> {
         return true
     }
 
-    @objc private func requestDismissal() { onDismissRequest() }
+    @objc private func requestDismissal() { escapable.map { $0.escape() } ?? onDismissRequest() }
+
+    // MARK: The keyboard
+
+    private var hasSeenKeyboardMove = false
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardMoves), name: UIResponder.keyboardWillChangeFrameNotification, object: nil
+        )
+    }
+
+    /// A hosting view hears of the keyboard when it moves, and until then takes the bottom of the window to be
+    /// free. This is for a keyboard that was up before the layer was there.
+    func makeRoomForKeyboard() {
+        guard !hasSeenKeyboardMove else { return }
+        let bottom = view.safeAreaInsets.bottom - additionalSafeAreaInsets.bottom
+        additionalSafeAreaInsets.bottom = max(view.bounds.maxY - view.keyboardLayoutGuide.layoutFrame.minY - bottom, 0)
+    }
+
+    @objc private func keyboardMoves() {
+        hasSeenKeyboardMove = true
+        additionalSafeAreaInsets.bottom = 0
+    }
 }
 #else
 import AppKit
@@ -580,6 +662,10 @@ private struct ExpressivePresenter<Layer: View>: NSViewRepresentable {
     static func dismantleNSView(_ view: ExpressiveAnchorView, coordinator: ExpressivePresentationController) {
         coordinator.tearDown()
     }
+}
+
+extension View {
+    fileprivate func expressiveEnvironment(of page: EnvironmentValues) -> some View { environment(\.self, page) }
 }
 
 /// Fills the presenting view, so its frame is the anchor's.
@@ -676,8 +762,10 @@ final class ExpressiveLayerWindow {
         }
     }
 
-    /// Whether the press missed what the panel shows. In the panel's own coordinates, from the top.
+    /// Whether the press missed what the panel shows, and anything opened from it. In the panel's own
+    /// coordinates, from the top.
     private func isOutside(_ event: NSEvent) -> Bool {
+        if let parent = event.window?.parent, sequence(first: parent, next: \.parent).contains(panel) { return false }
         let point = event.window.map { $0.convertPoint(toScreen: event.locationInWindow) } ?? event.locationInWindow
         let local = panel.convertPoint(fromScreen: point)
         return !(state?.contentFrame.contains(CGPoint(x: local.x, y: panel.frame.height - local.y)) ?? false)
