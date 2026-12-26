@@ -143,6 +143,7 @@ private struct ExpressiveButtonLayers: ViewModifier, Animatable {
             .overlay { stateLayer }
             .overlay { border }
             .overlay { lastingLayer }
+            .expressiveFocusRing(in: shape)
             // UIKit's buttons let go over half a second, and SwiftUI has everything in the label follow.
             .animation(nil, value: state)
     }
@@ -168,7 +169,7 @@ private struct ExpressiveButtonLayers: ViewModifier, Animatable {
         // Something to hover over and press on: a clear container would let both through.
         Color.clear
             .contentShape(Rectangle())
-            .expressiveStateLayer(palette.content, in: shape, isPressed: isPressed, isEnabled: isEnabled)
+            .expressiveStateLayer(palette.content, underOutlineOf: shape, isPressed: isPressed, isEnabled: isEnabled)
     }
 
     /// Over the border too, as Compose draws it.
