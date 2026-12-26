@@ -157,6 +157,16 @@ Derived from Material Components for Android (com.google.android.material.transi
     Sources/ExpressiveUI/Transitions/ExpressiveContainerTransformGeometry.swift
     Sources/ExpressiveUI/Transitions/ExpressiveTransitionFrame.swift
 
+Modelled on androidx.compose.material3.adaptive and androidx.compose.material3.adaptive.navigationsuite,
+written from a description of how they behave and not from their source:
+
+    Sources/ExpressiveUI/Components/Adaptive/ExpressivePaneLayout.swift
+    Sources/ExpressiveUI/Components/Adaptive/ExpressivePaneMotion.swift
+    Sources/ExpressiveUI/Components/Adaptive/ExpressivePaneNavigator.swift
+    Sources/ExpressiveUI/Components/Adaptive/ExpressivePaneScaffold.swift
+    Sources/ExpressiveUI/Components/Adaptive/ExpressiveNavigationSuite.swift
+    Sources/ExpressiveUI/Components/Adaptive/ExpressiveNavigationSuiteScaffold.swift
+
 Elsewhere in the library the measurements, durations, easing curves and colour roles are
 taken from the published Material 3 design tokens. Those are used as the specification
 states them rather than copied as code.

@@ -104,6 +104,8 @@ ContentView()
 | Top app bar | `ExpressiveTopAppBar` | [Docs/AppBar.md](Docs/AppBar.md) |
 | Bottom app bar | `ExpressiveBottomAppBar` | [Docs/BottomAppBar.md](Docs/BottomAppBar.md) |
 | Scaffold | `ExpressiveScaffold` | [Docs/Scaffold.md](Docs/Scaffold.md) |
+| Adaptive layouts | `ExpressiveListDetailScaffold`, `ExpressiveSupportingPaneScaffold`, `.expressiveWindowSizeClass()` | [Docs/AdaptiveLayouts.md](Docs/AdaptiveLayouts.md) |
+| Navigation suite | `ExpressiveNavigationSuiteScaffold` | [Docs/AdaptiveLayouts.md](Docs/AdaptiveLayouts.md#navigation-suite) |
 | Dialogs | `.expressiveAlert`, `.expressiveDialog`, `.expressiveFullScreenDialog` | [Docs/Dialog.md](Docs/Dialog.md) |
 | Bottom sheet | `.expressiveBottomSheet`, `ExpressiveBottomSheetScaffold` | [Docs/BottomSheet.md](Docs/BottomSheet.md) |
 | Side sheet | `.expressiveSideSheet` | [Docs/SideSheet.md](Docs/SideSheet.md) |
@@ -143,7 +145,7 @@ ContentView()
 
 ![Sliders at four values, stepped, and a range, light and dark](Docs/Images/slider-overview.png)
 
-More land progressively — the date and time pickers and the adaptive layouts are queued, roughly in that order. `ExpressiveColors` gains roles as they arrive; additions are minor versions and
+More land progressively — the date pickers are next. `ExpressiveColors` gains roles as they arrive; additions are minor versions and
 existing initialiser calls keep compiling.
 
 ## Status
