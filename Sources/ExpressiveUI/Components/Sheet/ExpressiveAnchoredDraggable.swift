@@ -141,7 +141,10 @@ struct ExpressiveSettleCurve {
     }
 
     /// `estimateAnimationDurationMillis`: when the last of the movement drops below the threshold.
-    var duration: TimeInterval {
+    var duration: TimeInterval { duration(within: Self.displacementThreshold) }
+
+    /// When it has come within `threshold` of the end for good.
+    func duration(within threshold: Double) -> TimeInterval {
         switch settle {
         case let .timed(_, duration):
             return duration
@@ -149,7 +152,6 @@ struct ExpressiveSettleCurve {
             let displacement = abs(Double(from - to))
             let start = Double(from < to ? -velocity : velocity)
             guard displacement != 0 || start != 0 else { return 0 }
-            let threshold = Self.displacementThreshold
             let frequency = spring.stiffness.squareRoot()
             if spring.dampingRatio < 1 {
                 let decay = -spring.dampingRatio * frequency
