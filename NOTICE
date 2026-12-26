@@ -45,6 +45,14 @@ Derived from androidx.compose.material3.MaterialShapes, and from the figures it 
     Sources/ExpressiveUI/Shapes/ExpressiveMaterialShapes.swift
     Sources/ExpressiveUI/Components/Progress/ExpressiveMaterialShape.swift
 
+Derived from androidx.compose.material3.internal.colorUtil:
+
+    Sources/ExpressiveUI/Theme/ExpressiveHCT.swift
+
+Derived from RippleShader and RippleAnimationSession in android.graphics.drawable:
+
+    Sources/ExpressiveUI/Theme/ExpressiveStateLayer.swift (the ripple's timing and falloff)
+
 Derived from CubicBezierEasing in androidx.compose.animation.core:
 
     Sources/ExpressiveUI/Components/Progress/ExpressiveCubicBezier.swift

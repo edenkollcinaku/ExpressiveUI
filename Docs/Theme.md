@@ -34,6 +34,32 @@ private var colors: ExpressiveColors {
 is the light scheme Compose's `MaterialExpressiveTheme` uses: the baseline, with the content on its
 containers lifted to read as the accent rather than as black.
 
+### From one colour
+
+![Three seeds and the light and dark schemes they make](Images/dynamic-color-overview.png)
+
+```swift
+ContentView()
+    .expressiveColors(ExpressiveColors(seed: brand, scheme: scheme))
+```
+
+What Android does with a wallpaper, done with a brand colour. The seed gives its hue, every role is a
+tone from five palettes of that hue, and tone is what contrast is made of, so any seed comes out
+readable in the light and in the dark. `primary` is seldom the seed itself for the same reason; set
+it afterwards if the exact colour has to appear.
+
+| Palette | Hue | Chroma |
+| --- | --- | --- |
+| Primary | the seed's | 36 |
+| Secondary | the seed's | 16 |
+| Tertiary | 60° further round | 24 |
+| Neutral | the seed's | 6 |
+| Neutral variant | the seed's | 8 |
+
+That is Android's *tonal spot*, as Android 12 to 15 make it. Android 16 moved the chromas and the
+tones a little, so a newer phone's own scheme is close to this one but not equal to it. The error
+roles stay as they are, as they do in Compose.
+
 ## Motion
 
 Six springs, named by role. Anything that moves takes a *spatial* one, and anything that only changes
