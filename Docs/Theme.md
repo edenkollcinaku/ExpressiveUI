@@ -30,8 +30,9 @@ private var colors: ExpressiveColors {
 }
 ```
 
-`contentColor(for:)` answers what is legible on a role — `onPrimary` for `primary`. `expressiveLight`
-is the light scheme Compose's `MaterialExpressiveTheme` uses: the baseline, with the content on its
+`contentColor(for:)` answers what is legible on a role — `onPrimary` for `primary`. `surfaceColor(at:)` is
+`surface` as it looks at a height, for a screen that shows [height as a tint](Surface.md#elevation).
+`expressiveLight` is the light scheme Compose's `MaterialExpressiveTheme` uses: the baseline, with the content on its
 containers lifted to read as the accent rather than as black.
 
 ### From one colour
@@ -89,6 +90,32 @@ In a view of your own, read the scheme rather than naming a spring:
 shape.animation(motion.fastSpatial, value: isPressed)
 ```
 
+The statics on `ExpressiveMotion` are the expressive springs whatever the theme says, and are only there
+for older code.
+
+A scheme of your own is six `ExpressiveSpring`s, each a damping ratio and a stiffness as Compose writes
+them. Change one of Material's, or name the three spatial ones and keep the effects both schemes share:
+
+```swift
+var motion = ExpressiveMotionScheme.standard
+motion.fastSpatialSpring = ExpressiveSpring(dampingRatio: 0.7, stiffness: 1400)
+
+ContentView().expressiveMotion(motion)
+```
+
+```swift
+extension ExpressiveMotionScheme {
+    static let calm = ExpressiveMotionScheme(
+        defaultSpatial: ExpressiveSpring(dampingRatio: 1, stiffness: 380),
+        fastSpatial: ExpressiveSpring(dampingRatio: 1, stiffness: 800),
+        slowSpatial: ExpressiveSpring(dampingRatio: 1, stiffness: 200)
+    )
+}
+```
+
+A ratio of 1 settles without overshooting, and less overshoots the more. Keep the effects at 1: a colour
+cannot go past its end.
+
 `ExpressiveEasing` and `ExpressiveDuration` are the curves and the duration scale, for the few
 movements Material times instead.
 
@@ -103,6 +130,20 @@ Text("Reminders").expressiveTextStyle(\.titleLarge)
 
 `fontName(_:brand:)` draws the whole scale in a typeface of yours. Material's tracking is applied then
 and only then. It is Roboto's, and the system font already spaces itself to the same width without it.
+
+To change one role, replace its style and leave the rest:
+
+```swift
+var type = ExpressiveTypography()
+type.titleLarge = ExpressiveTextStyle(size: 24, lineHeight: 32, weight: .semibold, relativeTo: .title2)
+type.labelLarge.weight = .semibold
+
+ContentView().expressiveTypography(type)
+```
+
+`relativeTo` is the platform text style whose Dynamic Type curve the role follows, so name one of about
+its size. Every component that uses the role follows: `labelLarge` is what buttons, chips and dialogs'
+actions are set in. Call `fontName(_:brand:)` last, since it sets the typeface of every role.
 
 ## Corners
 
@@ -120,15 +161,33 @@ ExpressiveCornerShape(isPressed ? .points(8) : .full)
 starts where the finger landed and is Android's own, to the millisecond, less the sparkle its shader
 adds on top. Hover, focus and drag tint the whole shape:
 
-| State | Opacity |
-| --- | --- |
-| Hovered | 8% |
-| Focused | 10% |
-| Pressed | 10% |
-| Dragged | 16% |
+| State | Opacity | `ExpressiveStateOpacity` |
+| --- | --- | --- |
+| Hovered | 8% | `hovered` |
+| Focused | 10% | `focused` |
+| Pressed | 10% | `pressed` |
+| Dragged | 16% | `dragged` |
+
+There is one tint at a time, that of whatever began last and is still going on. It is there within 45ms.
+The end of a drag takes 150ms to fade, and the end of the others is over in a frame.
+
+The same enum has the two values a disabled component is made of, for one of your own: `disabledContent`,
+38%, is what its content drops to, and `disabledContainer`, 10%, is how much `onSurface` its container is.
 
 `expressiveFocusIndication(.insetRing)` replaces the focus tint with two rings inside the edge, which
 are easier to find.
+
+`expressiveRipple(_:)` changes all of it for the components beneath a view, as `LocalRippleConfiguration`
+does in Compose: the colour, any of the four opacities, and the two colours of the ring. Nil turns the
+ripple, the tints and the ring off.
+
+```swift
+ExpressiveCard(action: open) { ... }
+    .expressiveRipple(ExpressiveRippleConfiguration(color: colors.tertiary, pressed: 0.2))
+```
+
+It is for the one place that needs it. Left alone, the colour is that of the content, which stands out
+from the container by design. A tab names its own colour and keeps it, in Compose too.
 
 ## Touch targets
 
@@ -136,7 +195,44 @@ A control drawn smaller than 48pt still takes up 48pt, and all of it can be tapp
 layout, as in Compose: two 40pt buttons stacked with no spacing are 8pt apart. Lay controls out at
 the size they are drawn with `expressiveMinimumInteractiveSize(0)`.
 
+`expressiveInteractiveSize()` does it for a control of your own, as `minimumInteractiveComponentSize()`
+does in Compose. Put it on last, around what is drawn:
+
+```swift
+struct Swatch: ButtonStyle {
+    let color, content: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        color
+            .frame(width: 32, height: 32)
+            .expressiveStateLayer(content, in: Circle(), isPressed: configuration.isPressed)
+            .clipShape(Circle())
+            .expressiveInteractiveSize()
+    }
+}
+```
+
 ## Elevation
 
 Five levels of shadow, fitted to what a phone draws rather than to the values Material publishes for
-the web, which are about twice as heavy. See `ExpressiveElevation`.
+the web, which are about twice as heavy. `expressiveElevation(_:)` casts one:
+
+```swift
+content.background {
+    ExpressiveCornerShape(12).fill(colors.surfaceContainerLow).expressiveElevation(.level1)
+}
+```
+
+Put it on the shape in the background and not on the content, or the text casts one as well.
+
+| Level | On Android | For instance |
+| --- | --- | --- |
+| `.level0` | 0dp | almost everything |
+| `.level1` | 1dp | an elevated button or card |
+| `.level2` | 3dp | a menu |
+| `.level3` | 6dp | a floating action button |
+| `.level4` | 8dp | an elevated card being dragged |
+| `.level5` | 12dp | nothing here |
+
+Material 3 tells most things apart by colour, so reach for a role such as `surfaceContainerHigh` first.
+An [`ExpressiveSurface`](Surface.md) has both.
