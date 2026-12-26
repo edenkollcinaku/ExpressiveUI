@@ -39,6 +39,9 @@ public struct ExpressiveSplitButton: View {
     private let colors: ExpressiveButtonColors
     private let borderWidth: CGFloat?
     private let elevation: ExpressiveStateElevation?
+    private let spacing: CGFloat
+    private let leadingContentPadding: EdgeInsets?
+    private let trailingContentPadding: EdgeInsets?
     private let isLeadingEnabled: Bool
     private let isTrailingEnabled: Bool
     private let trailingLabel: LocalizedStringKey
@@ -56,6 +59,9 @@ public struct ExpressiveSplitButton: View {
     ///   - colors: Replaces some or all of the variant's colours.
     ///   - borderWidth: The width of the border, for a button that has one: 1 unless you say.
     ///   - elevation: Replaces the variant's shadow, state by state.
+    ///   - spacing: The gap between the halves. `SplitButtonDefaults.Spacing`, the same at every size.
+    ///   - leadingContentPadding: The space around the label, in place of the size's own.
+    ///   - trailingContentPadding: The space around the arrow.
     ///   - isLeadingEnabled: Whether the action can be run. `disabled(_:)` disables both halves.
     ///   - isTrailingEnabled: Whether the trailing button can be pressed.
     ///   - trailingLabel: What a screen reader calls the trailing button, which is only an arrow, and what
@@ -73,6 +79,9 @@ public struct ExpressiveSplitButton: View {
         colors: ExpressiveButtonColors = ExpressiveButtonColors(),
         borderWidth: CGFloat? = nil,
         elevation: ExpressiveStateElevation? = nil,
+        spacing: CGFloat = 2,
+        leadingContentPadding: EdgeInsets? = nil,
+        trailingContentPadding: EdgeInsets? = nil,
         isLeadingEnabled: Bool = true,
         isTrailingEnabled: Bool = true,
         trailingLabel: LocalizedStringKey = "More options",
@@ -89,6 +98,9 @@ public struct ExpressiveSplitButton: View {
         self.colors = colors
         self.borderWidth = borderWidth
         self.elevation = elevation
+        self.spacing = spacing
+        self.leadingContentPadding = leadingContentPadding
+        self.trailingContentPadding = trailingContentPadding
         self.isLeadingEnabled = isLeadingEnabled
         self.isTrailingEnabled = isTrailingEnabled
         self.trailingLabel = trailingLabel
@@ -109,6 +121,9 @@ public struct ExpressiveSplitButton: View {
         colors: ExpressiveButtonColors = ExpressiveButtonColors(),
         borderWidth: CGFloat? = nil,
         elevation: ExpressiveStateElevation? = nil,
+        spacing: CGFloat = 2,
+        leadingContentPadding: EdgeInsets? = nil,
+        trailingContentPadding: EdgeInsets? = nil,
         isLeadingEnabled: Bool = true,
         isTrailingEnabled: Bool = true,
         trailingLabel: LocalizedStringKey = "More options",
@@ -123,6 +138,9 @@ public struct ExpressiveSplitButton: View {
         self.colors = colors
         self.borderWidth = borderWidth
         self.elevation = elevation
+        self.spacing = spacing
+        self.leadingContentPadding = leadingContentPadding
+        self.trailingContentPadding = trailingContentPadding
         self.isLeadingEnabled = isLeadingEnabled
         self.isTrailingEnabled = isTrailingEnabled
         self.trailingLabel = trailingLabel
@@ -154,8 +172,7 @@ public struct ExpressiveSplitButton: View {
     }
 
     public var body: some View {
-        // `SplitButtonDefaults.Spacing`, the same at every size.
-        ExpressiveSplitButtonLayout(spacing: 2, minimumHeight: minimumInteractiveSize) {
+        ExpressiveSplitButtonLayout(spacing: spacing, minimumHeight: minimumInteractiveSize) {
             Button(changingLabel: action) {
                 ExpressiveGroupLabel(
                     label: label, systemImage: systemImage, slots: slots, showsLabel: showsLabel, iconSize: size.iconSize
@@ -210,6 +227,9 @@ public struct ExpressiveSplitButton: View {
     private func half(isExpanded: Bool, isTrailing: Bool) -> ExpressiveSplitButtonHalfStyle {
         ExpressiveSplitButtonHalfStyle(
             variant: variant, size: size, colors: colors, borderWidth: borderWidth, elevation: elevation,
+            contentPadding: isTrailing
+                ? trailingContentPadding ?? size.splitTrailingPadding
+                : leadingContentPadding ?? size.splitLeadingPadding,
             isTrailing: isTrailing, isExpanded: isExpanded, touchHeight: minimumInteractiveSize
         )
     }
@@ -296,6 +316,7 @@ private struct ExpressiveSplitButtonHalfStyle: ButtonStyle {
     let colors: ExpressiveButtonColors
     let borderWidth: CGFloat?
     let elevation: ExpressiveStateElevation?
+    let contentPadding: EdgeInsets
     let isTrailing: Bool
     let isExpanded: Bool
     let touchHeight: CGFloat
@@ -336,16 +357,15 @@ private struct ExpressiveSplitButtonHalfStyle: ButtonStyle {
 
         @ViewBuilder
         private func content(in shape: ExpressiveCornerShape) -> some View {
-            let size = style.size
-            let padding = style.isTrailing ? size.splitTrailingPadding : size.splitLeadingPadding
             let content = ExpressiveButtonLabel(
-                size: size, padding: padding, minWidth: ExpressiveButtonStyle.Size.splitMinimumWidth
+                size: style.size, padding: style.contentPadding,
+                minWidth: ExpressiveButtonStyle.Size.splitMinimumWidth
             ) { label }
                 // The taller half decides, and the other one follows.
                 .frame(maxHeight: .infinity)
             if style.isTrailing {
                 content
-                    .expressiveOpticallyCentred(in: shape, padding: padding)
+                    .expressiveOpticallyCentred(in: shape, padding: style.contentPadding)
                     // The arrow moves over as the corners do.
                     .animation(motion.defaultEffects, value: [isPressed, style.isExpanded])
             } else {

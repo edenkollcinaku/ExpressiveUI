@@ -115,5 +115,28 @@ final class ExpressiveSplitButtonTests: XCTestCase {
             rtl["arrow"].minX - rtl["button"].minX, ltr["button"].maxX - ltr["arrow"].maxX, accuracy: 0.51
         )
     }
+
+    /// The room around the label and the arrow, and the gap between the halves, in the caller's words.
+    func testSpacingAndPaddingOfOnesOwn() {
+        for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+            let frames = layOut(in: CGSize(width: 500, height: 200), direction: direction) { log in
+                ExpressiveSplitButton(
+                    "", size: .medium, spacing: 10,
+                    leadingContentPadding: EdgeInsets(top: 30, leading: 40, bottom: 30, trailing: 5),
+                    trailingContentPadding: EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 50),
+                    isExpanded: .constant(true)
+                ) {}
+                .labelContent { Color.red.frame(width: 60, height: 40).logFrame("label", to: log) }
+                .trailingContent { Color.blue.frame(width: 26, height: 20).logFrame("arrow", to: log) }
+                .logFrame("button", to: log)
+            }
+            let (button, label, arrow) = (frames["button"], frames["label"], frames["arrow"])
+            XCTAssertEqual(button.width, 40 + 60 + 5 + 10 + 20 + 26 + 50, accuracy: 0.01)
+            XCTAssertEqual(button.height, 30 + 40 + 30, accuracy: 0.01)
+            let isLeftToRight = direction == .leftToRight
+            XCTAssertEqual(isLeftToRight ? label.minX - button.minX : button.maxX - label.maxX, 40, accuracy: 0.01)
+            XCTAssertEqual(isLeftToRight ? arrow.minX - label.maxX : label.minX - arrow.maxX, 5 + 10 + 20, accuracy: 0.01)
+        }
+    }
     #endif
 }

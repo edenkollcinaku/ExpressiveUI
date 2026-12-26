@@ -66,7 +66,10 @@ A label that is too long wraps, and both halves grow. The trailing one keeps its
 
 They are Compose's `SplitButtonXSmallTokens` to `SplitButtonXLargeTokens`. The label and the leading
 icon are those of the [button](Button.md#sizes) of the same size. The halves are 2 apart, and neither is
-narrower than 48. The button reserves 48pt of height to touch.
+narrower than 48. The button reserves 48pt of height to touch, and all of it answers to a finger.
+
+`spacing:` puts something else between the halves. `leadingContentPadding:` and `trailingContentPadding:`
+are the space around the label and around the arrow, in place of what the table says.
 
 ## Corners
 
@@ -101,5 +104,8 @@ resting a pointer on it.
 
 ## Differences from Android
 
-At `.extraSmall` both halves are 32 tall. Compose's leading button has a minimum of 40 of its own, and in
-Google's sample it is taller than the trailing one.
+- At `.extraSmall` both halves are 32 tall. Compose's leading button has a minimum of 40 of its own, and
+  in Google's sample it is taller than the trailing one.
+- The halves are one view here and not two that you put side by side. They share the size, the variant,
+  the colours, the border and the shadow, and the corners are the size's own. Compose's `LeadingButton`
+  and `TrailingButton` each take their own.
