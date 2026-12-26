@@ -128,6 +128,8 @@ the line it sits on, and follows Dynamic Type as Android's `sp` follows the read
 Text("Reminders").expressiveTextStyle(\.titleLarge)
 ```
 
+![The fifteen type roles, standard and emphasised](Images/theme-type.png)
+
 `fontName(_:brand:)` draws the whole scale in a typeface of yours. Material's tracking is applied then
 and only then. It is Roboto's, and the system font already spaces itself to the same width without it.
 
@@ -154,6 +156,8 @@ which is how a pill becomes a rounded square under a finger:
 ```swift
 ExpressiveCornerShape(isPressed ? .points(8) : .full)
 ```
+
+![The corner scale from extra small to full, and a shape rounded only at the top, light and dark](Images/theme-corners.png)
 
 ## State layers
 
@@ -224,6 +228,8 @@ content.background {
 ```
 
 Put it on the shape in the background and not on the content, or the text casts one as well.
+
+![The six levels from none to the deepest, light and dark](Images/theme-elevation.png)
 
 | Level | On Android | For instance |
 | --- | --- | --- |
