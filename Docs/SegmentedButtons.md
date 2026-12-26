@@ -1,11 +1,11 @@
 # Segmented buttons
 
-Outlined segments in a single row, sharing their borders, with a checkmark that grows into the
-selected one.
+Material 3's segmented button: outlined segments in one row that share their borders, with a
+checkmark that grows into the selected one.
 
-![Single-select and multi-select segmented buttons, light and dark](Images/segmented-buttons-overview.png)
+![One and several choices, and a disabled row, in light and dark](Images/segmented-buttons-overview.png)
 
-One choice out of a set — Compose's `SingleChoiceSegmentedButtonRow`:
+One choice out of a set, Compose's `SingleChoiceSegmentedButtonRow`:
 
 ```swift
 ExpressiveSegmentedButtons(selection: $range, options: [
@@ -15,8 +15,8 @@ ExpressiveSegmentedButtons(selection: $range, options: [
 ])
 ```
 
-Any number of choices — `MultiChoiceSegmentedButtonRow`. Pass a `Set` and each segment toggles on
-its own:
+Any number of choices, `MultiChoiceSegmentedButtonRow`. Pass a `Set`, and each segment toggles by
+itself:
 
 ```swift
 ExpressiveSegmentedButtons(selection: $modes, options: [
@@ -26,37 +26,62 @@ ExpressiveSegmentedButtons(selection: $modes, options: [
 ])
 ```
 
-Material asks for between two and five segments. Past five it wants chips instead.
+Material asks for between two and five segments. For more it has chips.
 
-## Which row is this, and which is the button group?
+## Or a connected button group
 
-Both put choices in a row, and they are different components:
+Both put choices in a row:
 
-| | Segmented buttons | [Connected button group](ButtonGroup.md) |
+| | Segmented buttons | [Connected button group](ButtonGroup.md#connected) |
 | --- | --- | --- |
-| Container | outlined, transparent | filled, `surfaceContainer` |
-| Between segments | one shared border line | 2pt gap |
-| Selection reads as | a checkmark, `secondaryContainer` fill | the segment becoming a pill, `primary` fill |
-| Press | no size change | the segment widens, neighbours give way |
+| Container | outlined | filled |
+| Between segments | one shared border | a 2pt gap |
+| Selected | a checkmark and `secondaryContainer` | a pill and `primary` |
+| Pressed | a ripple | the segment widens |
 
-Segmented buttons came first. The connected group is what Expressive reaches for now, so prefer it
-in new work and use these when you want the outlined, checkmarked look.
+Segmented buttons came first. Expressive prefers the connected group, so use that for something new,
+and these when you want the outline and the checkmark.
 
-## The shared border
+## Width
 
-Segments overlap by exactly the border width, so two neighbours' borders land on one line rather
-than stacking into a 2pt seam — Compose's `space` parameter, which defaults to the same
-`BorderWidth`. The selected segment draws above its neighbours so its border is the one that
-survives on the shared line.
+All segments are as wide as the widest, and the row is as wide as they are. `fillsWidth: true` spreads
+them over all the width there is. When there is not enough of it they share what there is, a label that
+is too long wraps, and every segment has the height of the tallest.
 
-## The checkmark
+There is always room for an icon in a segment, so nothing moves in the rest of the row when one is
+selected.
 
-A segment with no icon of its own grows the checkmark out of the label's leading edge, and the label
-slides over to make room: `scaleIn` from zero about `TransformOrigin(0f, 1f)`, on the spatial spring,
-with the fade on the effects one.
+## The icon
 
-A segment that *does* carry an icon crossfades between it and the checkmark instead, rather than
-making room for a second glyph.
+A segment without an icon has its label in the middle. Selected, the label moves over and the
+checkmark grows out of its bottom leading corner. A segment that has an icon crossfades from it to the
+checkmark.
+
+`selectedSystemImage` is another symbol for the checkmark, and nil leaves it out. `iconContent` and
+`selectedIconContent` take a view, and `labelContent` one for the label:
+
+```swift
+.init(value: .home, label: "Home")
+    .iconContent { Image("house").resizable().frame(width: 18, height: 18) }
+    .selectedIconContent { Image("house.filled").resizable().frame(width: 18, height: 18) }
+```
+
+## The border
+
+One segment lies over the next by the width of the border, which is Compose's `space`, so that there is
+one line between them and not two. A segment that is selected, pressed or focused is in front, and the
+line is in its colour.
+
+## Motion
+
+| What | Spring |
+| --- | --- |
+| The label moving over | `fastSpatial` |
+| The checkmark growing | `fastSpatial` |
+| The checkmark fading in, and one icon into another | `defaultEffects` |
+| Colours | none, they change at once |
+
+Deselected, the checkmark is gone at once. The springs are from `\.expressiveMotion`.
 
 ## Geometry
 
@@ -65,17 +90,52 @@ making room for a second glyph.
 | `ContainerHeight` | 40 |
 | `OutlineWidth` | 1 |
 | `IconSize` | 18 |
-| `ContentPadding` | 12 horizontal |
-| Icon-to-label spacing | 8 |
-| `Shape` | corner full at the row's ends, square between |
+| `IconSpacing` | 8 |
+| `ContentPadding` | 12 at the sides, 8 above and below |
+| `MinWidth` | 58 |
+| `Shape` | full at the ends of the row, square between |
+
+The row reserves 48pt of height to touch. `borderWidth:`, `shape:` and `contentPadding:` replace the
+defaults:
+
+```swift
+ExpressiveSegmentedButtons(selection: $range, borderWidth: 2, shape: ExpressiveCornerShape(12), options: options)
+```
 
 ## Colour
 
-| Part | Selected | Unselected |
+| | Selected | Not selected |
 | --- | --- | --- |
 | Container | `secondaryContainer` | none |
 | Label and icon | `onSecondaryContainer` | `onSurface` |
 | Border | `outline` | `outline` |
 
-Disabled drops the label to `onSurface` at 38% and the border to `onSurface` at 12%, per segment or
-for the whole row.
+Disabled, the label is `onSurface` at 38% and the border `outline` at 12%. A selected segment keeps its
+container, so that you can see what the choice was. One segment is disabled with `isEnabled: false` on
+its option, and the row with `disabled(_:)`.
+
+`ExpressiveSegmentedButtonColors` replaces any of the twelve:
+
+```swift
+ExpressiveSegmentedButtons(
+    selection: $range,
+    colors: .init(activeContainer: colors.primary, activeContent: colors.onPrimary),
+    options: options
+)
+```
+
+## Accessibility
+
+VoiceOver reads each segment by itself. In a row with one choice the selected one is read as selected,
+where Android has radio buttons. With several choices each segment is a toggle. The icons are not read:
+the state says the same.
+
+## Differences from Android
+
+- In a right-to-left layout the icon is at the leading edge of the label, which is the right. Compose
+  leaves it on the left.
+- A label wraps only when there is no room for it. Compose's row is as narrow as its longest word, so a
+  label of two words is on two lines there.
+- `fillsWidth`. In Compose it is a modifier on the row.
+- When one label wraps, the other segments are as tall. In Compose they keep their own height, and the
+  borders no longer meet.
