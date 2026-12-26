@@ -76,14 +76,21 @@ extension View {
         onDismissRequest: (() -> Void)? = nil,
         @ViewBuilder layer: () -> Layer
     ) -> some View {
-        background(
-            ExpressivePresenter(
-                isPresented: isPresented.wrappedValue,
-                style: style,
-                exitDuration: exitDuration,
-                onDismissRequest: onDismissRequest ?? { isPresented.wrappedValue = false },
-                layer: layer()
-            )
+        let layer = layer()
+        return background(
+            GeometryReader { proxy in
+                ExpressivePresenter(
+                    isPresented: isPresented.wrappedValue,
+                    // A platform view hears about its size and not about where it went, which is all
+                    // that changes when the page scrolls or the phone is turned. Reading the frame
+                    // here is what brings the presenter up to date then, and only while it matters.
+                    frame: isPresented.wrappedValue ? proxy.frame(in: .global) : .zero,
+                    style: style,
+                    exitDuration: exitDuration,
+                    onDismissRequest: onDismissRequest ?? { isPresented.wrappedValue = false },
+                    layer: layer
+                )
+            }
             .accessibilityHidden(true)
         )
     }
@@ -122,7 +129,8 @@ struct ExpressivePopupFrameKey: PreferenceKey {
 /// half — which window, and how — is ``ExpressiveLayerWindow``.
 @MainActor
 final class ExpressivePresentationController {
-    private let state = ExpressivePresentationState()
+    /// A new one each time, so that every layer starts from not being there yet.
+    private var state = ExpressivePresentationState()
     private var window: ExpressiveLayerWindow?
     private var removal: DispatchWorkItem?
     private var wantsPresentation = false
@@ -165,7 +173,7 @@ final class ExpressivePresentationController {
             guard let window else { return }
             window.setContent(latest!())
             guard removal == nil else { return }
-            state.isVisible = false
+            hide()
             let removal = DispatchWorkItem { [weak self] in self?.tearDown() }
             self.removal = removal
             DispatchQueue.main.asyncAfter(deadline: .now() + exitDuration, execute: removal)
@@ -183,9 +191,9 @@ final class ExpressivePresentationController {
         removal?.cancel()
         removal = nil
         wantsPresentation = false
-        state.isVisible = false
         window?.close()
         window = nil
+        state = ExpressivePresentationState()
     }
 
     /// The layer needs a window to go over, and a view that is presented from the start asks before
@@ -216,6 +224,15 @@ final class ExpressivePresentationController {
             self.state.isVisible = true
         }
     }
+
+    /// Also a turn later: this is asked for in the middle of a view update, where publishing is not
+    /// allowed.
+    private func hide() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.removal != nil else { return }
+            self.state.isVisible = false
+        }
+    }
 }
 
 #if canImport(UIKit)
@@ -223,6 +240,7 @@ import UIKit
 
 private struct ExpressivePresenter<Layer: View>: UIViewRepresentable {
     let isPresented: Bool
+    let frame: CGRect
     let style: ExpressivePresentationStyle
     let exitDuration: TimeInterval
     let onDismissRequest: () -> Void
@@ -242,6 +260,12 @@ private struct ExpressivePresenter<Layer: View>: UIViewRepresentable {
             environment: context.environment, onDismissRequest: onDismissRequest,
             layer: layer, anchor: view
         )
+        // The view itself is moved after this, so its own frame is not the new one yet.
+        guard isPresented else { return }
+        DispatchQueue.main.async { [weak view, weak controller = context.coordinator] in
+            guard let view, view.window != nil else { return }
+            controller?.anchorMoved(to: view.frameInWindow)
+        }
     }
 
     static func dismantleUIView(_ view: ExpressiveAnchorView, coordinator: ExpressivePresentationController) {
@@ -377,6 +401,7 @@ import AppKit
 
 private struct ExpressivePresenter<Layer: View>: NSViewRepresentable {
     let isPresented: Bool
+    let frame: CGRect
     let style: ExpressivePresentationStyle
     let exitDuration: TimeInterval
     let onDismissRequest: () -> Void
@@ -396,6 +421,12 @@ private struct ExpressivePresenter<Layer: View>: NSViewRepresentable {
             environment: context.environment, onDismissRequest: onDismissRequest,
             layer: layer, anchor: view
         )
+        // The view itself is moved after this, so its own frame is not the new one yet.
+        guard isPresented else { return }
+        DispatchQueue.main.async { [weak view, weak controller = context.coordinator] in
+            guard let view, view.window != nil else { return }
+            controller?.anchorMoved(to: view.frameInWindow)
+        }
     }
 
     static func dismantleNSView(_ view: ExpressiveAnchorView, coordinator: ExpressivePresentationController) {

@@ -12,6 +12,7 @@ final class ExpressivePresentationTests: XCTestCase {
         @Published var isPresented = false
         @Published var isInnerPresented = false
         @Published var showsAnchor = true
+        @Published var leading: CGFloat = 30
         var popupFrame = CGRect.zero
         var geometry: ExpressivePopupGeometry?
         var visibility: [Bool] = []
@@ -39,7 +40,7 @@ final class ExpressivePresentationTests: XCTestCase {
                             popup: { Popup(model: model) }
                         )
                         .padding(.top, 50)
-                        .padding(.leading, 30)
+                        .padding(.leading, model.leading)
                 }
                 Spacer()
             }
@@ -61,11 +62,10 @@ final class ExpressivePresentationTests: XCTestCase {
                         model.popupFrame = proxy.frame(in: .global)
                         model.direction = direction
                         model.scheme = scheme
+                        if model.visibility.last != isVisible { model.visibility.append(isVisible) }
                         return Color.clear
                     }
                 )
-                .onAppear { model.visibility.append(isVisible) }
-                .onChange(of: isVisible) { model.visibility.append($0) }
                 .expressivePresentation(isPresented: $model.isInnerPresented, exitDuration: 0.05) {
                     Color.blue
                 }
@@ -179,6 +179,19 @@ final class ExpressivePresentationTests: XCTestCase {
         wait(0.2)
         XCTAssertEqual(try XCTUnwrap(window.childWindows?.first).frame.size, CGSize(width: 520, height: 360))
         XCTAssertEqual(try XCTUnwrap(model.geometry).window, CGSize(width: 520, height: 360))
+    }
+
+    /// Its size is the same afterwards, so nothing tells the platform view that it moved.
+    func testThePopupFollowsItsAnchor() {
+        let model = Model()
+        let window = window(model)
+        defer { window.close() }
+        model.isPresented = true
+        wait(0.2)
+        XCTAssertEqual(model.popupFrame.minX, 30, accuracy: 0.5)
+        model.leading = 90
+        wait(0.2)
+        XCTAssertEqual(model.popupFrame.minX, 90, accuracy: 0.5)
     }
 
     func testEscapeAsksForDismissal() throws {
