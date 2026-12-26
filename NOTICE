@@ -157,6 +157,11 @@ Derived from Material Components for Android (com.google.android.material.transi
     Sources/ExpressiveUI/Transitions/ExpressiveContainerTransformGeometry.swift
     Sources/ExpressiveUI/Transitions/ExpressiveTransitionFrame.swift
 
+Derived from OffsetMappingCalculator, TransformedTextFieldState and TextFieldBuffer in
+androidx.compose.foundation.text.input:
+
+    Sources/ExpressiveUI/Components/TextField/ExpressiveOutputTransformation.swift
+
 Modelled on androidx.compose.material3.adaptive and androidx.compose.material3.adaptive.navigationsuite,
 written from a description of how they behave and not from their source:
 

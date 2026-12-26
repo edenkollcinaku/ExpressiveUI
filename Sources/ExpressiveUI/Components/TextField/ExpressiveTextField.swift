@@ -84,10 +84,9 @@ public enum ExpressiveTextFieldLineLimits: Equatable, Sendable {
 /// ExpressiveTextField("Email", text: $email)
 ///
 /// ExpressiveTextField(
-///     "Email", text: $email, variant: .outlined, supportingText: "We never share it"
-/// ) {
-///     Image(systemName: "envelope")
-/// }
+///     "Email", text: $email, variant: .outlined, supportingText: "We never share it",
+///     leadingIcon: { Image(systemName: "envelope") }
+/// )
 /// ```
 ///
 /// The text itself is a SwiftUI `TextField`, so everything that shapes one works from the outside:
@@ -110,6 +109,8 @@ public struct ExpressiveTextField<
     private let isError: Bool
     private let errorMessage: LocalizedStringResource
     private let isReadOnly: Bool
+    private let outputTransformation: ExpressiveOutputTransformation?
+    private var selection: ExpressiveTextFieldSelection?
     private let label: Label
     private let placeholder: Placeholder
     private let leadingIcon: LeadingIcon
@@ -127,6 +128,8 @@ public struct ExpressiveTextField<
     ///   - errorMessage: what is wrong, for VoiceOver. It is not drawn: put it in `supportingText`
     ///     too if it should be.
     ///   - isReadOnly: the text can be focused, selected and copied, but not changed.
+    ///   - outputTransformation: `outputTransformation`: shows the text formatted, a card number in fours
+    ///     say, while the binding keeps it as it is.
     ///   - contentPadding: `contentPadding`, the room between the container and what is in it.
     ///   - minHeight: `TextFieldDefaults.MinHeight`. Less makes a dense field, together with a
     ///     smaller `contentPadding`; more makes a tall one.
@@ -140,6 +143,7 @@ public struct ExpressiveTextField<
         isError: Bool = false,
         errorMessage: LocalizedStringResource = "Invalid input",
         isReadOnly: Bool = false,
+        outputTransformation: ExpressiveOutputTransformation? = nil,
         contentPadding: EdgeInsets? = nil,
         minHeight: CGFloat = 56,
         shape: ExpressiveCornerShape? = nil,
@@ -158,6 +162,7 @@ public struct ExpressiveTextField<
         self.isError = isError
         self.errorMessage = errorMessage
         self.isReadOnly = isReadOnly
+        self.outputTransformation = outputTransformation
         self.label = label()
         self.placeholder = placeholder()
         self.leadingIcon = leadingIcon()
@@ -179,7 +184,7 @@ public struct ExpressiveTextField<
     public var body: some View {
         ExpressiveTextFieldDecoration(
             appearance: appearance,
-            isEmpty: text.wrappedValue.isEmpty,
+            isEmpty: shownText.isEmpty,
             isFocused: isFocused,
             isError: isError,
             errorMessage: errorMessage,
@@ -205,18 +210,44 @@ public struct ExpressiveTextField<
         .onTapGesture { focus() }
     }
 
+    /// Follows the caret and the selection, and moves them: `TextFieldState.selection`. It counts in the
+    /// text of the binding, whatever an ``ExpressiveOutputTransformation`` shows for it.
+    ///
+    /// ```swift
+    /// ExpressiveTextField("Name", text: $name)
+    ///     .selection($selection)
+    ///     .focused($isFocused)
+    ///     .onChange(of: isFocused) {
+    ///         if isFocused { selection = TextSelection(range: name.startIndex..<name.endIndex) }
+    ///     }
+    /// ```
+    ///
+    /// Set it in a field that has the focus. The platform puts the caret somewhere itself when it gives a field
+    /// the focus, and whatever was selected before that is lost.
+    @available(iOS 18.0, macOS 15.0, *)
+    public func selection(_ selection: Binding<TextSelection?>) -> Self {
+        var field = self
+        field.selection = ExpressiveTextFieldSelection(selection)
+        return field
+    }
+
+    /// What is on the screen, which is also what the label makes way for.
+    private var shownText: String {
+        guard let outputTransformation else { return text.wrappedValue }
+        return ExpressiveShownText(text.wrappedValue, outputTransformation).shown
+    }
+
     @ViewBuilder
     private var input: some View {
+        let axis: Axis = lineLimits == .singleLine ? .horizontal : .vertical
         if isReadOnly {
-            ExpressiveReadOnlyText(text: text.wrappedValue, isSingleLine: lineLimits == .singleLine)
+            ExpressiveReadOnlyText(text: shownText, isSingleLine: lineLimits == .singleLine)
+        } else if let outputTransformation {
+            ExpressiveTransformedInput(
+                text: text, transformation: outputTransformation, axis: axis, selection: selection
+            )
         } else {
-            // The placeholder is drawn by the decoration: the platform's own cannot fade in behind
-            // the label.
-            TextField(text: text, axis: lineLimits == .singleLine ? .horizontal : .vertical) { EmptyView() }
-                .textFieldStyle(.plain)
-                // How many lines are shown is the layout's business. The platform's own count leaves
-                // out the leading, and shows two lines and a bit of a field asked for three.
-                .lineLimit(1...)
+            ExpressivePlatformInput(text: text, axis: axis, selection: selection)
         }
     }
 
@@ -248,6 +279,7 @@ where Label == Text?, Placeholder == Text?, Prefix == Text?, Suffix == Text?, Su
         isError: Bool = false,
         errorMessage: LocalizedStringResource = "Invalid input",
         isReadOnly: Bool = false,
+        outputTransformation: ExpressiveOutputTransformation? = nil,
         contentPadding: EdgeInsets? = nil,
         minHeight: CGFloat = 56,
         shape: ExpressiveCornerShape? = nil,
@@ -264,6 +296,7 @@ where Label == Text?, Placeholder == Text?, Prefix == Text?, Suffix == Text?, Su
             isError: isError,
             errorMessage: errorMessage,
             isReadOnly: isReadOnly,
+            outputTransformation: outputTransformation,
             contentPadding: contentPadding,
             minHeight: minHeight,
             shape: shape,

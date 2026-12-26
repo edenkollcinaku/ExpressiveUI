@@ -7,9 +7,10 @@ Material 3's `TextField` and `OutlinedTextField`, and the two that take a passwo
 ```swift
 ExpressiveTextField("Email", text: $email)
 
-ExpressiveTextField("Email", text: $email, variant: .outlined, supportingText: "We never share it") {
-    Image(systemName: "envelope")
-}
+ExpressiveTextField(
+    "Email", text: $email, variant: .outlined, supportingText: "We never share it",
+    leadingIcon: { Image(systemName: "envelope") }
+)
 ```
 
 The text is typed into a SwiftUI `TextField`, so whatever shapes one works from the outside:
@@ -94,6 +95,109 @@ slot can read `\.expressiveTextFieldLabelProgress`: 0 over the text, 1 out of it
 Disabled wins over error, and error over focused. `.disabled(true)` disables a field; `isReadOnly`
 leaves it looking as it was, and lets the text be focused, scrolled, selected and copied but not
 changed.
+
+## Formatted text
+
+![A card number in fours, a phone number and an amount](Images/text-field-output.png)
+
+```swift
+extension ExpressiveOutputTransformation {
+    static var cardNumber: Self {
+        Self { text in
+            for index in [4, 9, 14] where text.count > index { text.insert(" ", at: index) }
+        }
+    }
+}
+
+ExpressiveTextField("Card number", text: $number, outputTransformation: .cardNumber)
+```
+
+`outputTransformation` is Compose's. The binding keeps what was typed, "12345678", and the field shows
+"1234 5678". The transformation is given the text each time and inserts, deletes and replaces in it;
+positions count characters, from 0. It is best kept to a pure function of the text, and to adding things:
+what it takes away cannot be reached with the caret.
+
+- Typing, pasting and deleting are done to the text that is held, wherever the caret is, and the caret
+  ends up behind what was typed.
+- Deleting from behind a space that is only shown steps over it and deletes nothing. The next one deletes
+  the digit in front.
+- The caret does not go inside what was inserted, so it crosses ") " in one step.
+- An input method is left to finish before the text is formatted, unless the app changes the text meanwhile.
+- Undo and redo bring back what was held along with what was shown.
+- The label makes way for what is shown, and that is also what is copied and what VoiceOver reads.
+
+Where Android has an `InputTransformation`, use a binding that tidies what it is given:
+
+```swift
+ExpressiveTextField(
+    "Card number",
+    text: Binding { number } set: { number = String($0.filter(\.isNumber).prefix(16)) },
+    outputTransformation: .cardNumber
+)
+```
+
+A space pasted along with a number is then not held, and shown only where the transformation puts one.
+
+## The selection
+
+```swift
+@State private var name = "Untitled"
+@State private var selection: TextSelection?
+@FocusState private var isFocused: Bool
+
+ExpressiveTextField("Name", text: $name)
+    .selection($selection)
+    .focused($isFocused)
+    .onChange(of: isFocused) {
+        if isFocused { selection = TextSelection(range: name.startIndex..<name.endIndex) }
+    }
+```
+
+This is `TextFieldState.selection`: it follows the caret and moves it. It takes SwiftUI's `TextSelection`,
+so it starts with iOS 18 and macOS 15. In a field with an `outputTransformation` it counts in the text of
+the binding, as it does on Android.
+
+Set it in a field that has the focus. When a field gets the focus the platform puts the caret somewhere itself,
+and whatever was selected before that is lost.
+
+## An input of your own
+
+![An amount, a date and a thicker line, in Material's decoration](Images/text-field-decoration.png)
+
+`ExpressiveTextFieldDecoration` is `TextFieldDefaults.decorator`: everything around the text, for an input
+that is not text. `isEmpty` says whether the label may lie over it.
+
+```swift
+ExpressiveTextFieldDecoration(isEmpty: amount == nil) {
+    TextField(value: $amount, format: .number) { EmptyView() }
+} label: {
+    Text("Amount")
+} suffix: {
+    Text(verbatim: "€")
+}
+```
+
+The input gets Material's type, colours, caret and place on the line, and the container grows with one that is
+taller than a line. The decoration follows its focus, and focuses it on a tap anywhere on the field.
+
+Something that never has the keyboard says itself when the field should look focused:
+
+```swift
+Button { isChoosing = true } label: {
+    ExpressiveTextFieldDecoration(isEmpty: date == nil, isFocused: isChoosing, variant: .outlined) {
+        Text(date.map { $0.formatted(date: .long, time: .omitted) } ?? "")
+    } label: {
+        Text("Date of birth")
+    } trailingIcon: {
+        Image(systemName: "calendar")
+    }
+}
+.buttonStyle(.borderless)
+```
+
+It takes the rest of what a text field does, and `indicatorThickness` and `focusedIndicatorThickness`, which
+are what Google's samples open up `Container` for. They thicken the line of a filled field and the border
+of an outlined one.
 
 ## Passwords
 
@@ -197,13 +301,28 @@ A field in error adds `errorMessage` to its name, "Invalid input" unless you say
 says it aloud if the error appears while someone is typing. It is not drawn. If it should be seen, put
 it in `supportingText` too.
 
+Around an input of your own it is the same if that is a `TextField`, a `SecureField` or a `TextEditor`, so leave
+its own title empty. Anything else is read as it is, a row of chips one by one, and the words around it are read
+where they stand. The label is then what says `errorMessage`. A field among other things in there needs an
+`accessibilityLabel` of its own.
+
 The type follows Dynamic Type, and the field grows with it.
 
 ## What is not Android's
 
 - A field is one line unless it is told otherwise, as SwiftUI's is. Compose's default grows with the text.
 - There is no `InputTransformation`. Tidy the text in `onChange(of:)`. A `Binding` that does it as it is
-  written to is not enough: the platform's field goes on showing what was typed until it loses the focus.
+  written to is not enough, unless the field has an `outputTransformation`: the platform's field goes on
+  showing what was typed until it loses the focus.
+- An `outputTransformation` can change the text but not its style: `addStyle` has no counterpart. A SwiftUI
+  `TextField` shows plain text and nothing else.
+- Before iOS 18 and macOS 15 the caret can be put inside something that was inserted, between the ")" and the
+  space of a phone number. What is typed there still ends up in the right place.
+- Without the focus a field draws no selection, and it does not keep one that was set from code until it has the
+  focus. Android does both. A read-only field can be selected by hand, but has no selection to bind to.
+- `ExpressiveTextFieldDecoration` colours the text and the caret of its input. In Compose they are left to
+  the `BasicTextField`. An outlined one with a label has the 8 above the border too, which Compose's
+  decorator leaves to `OutlinedTextField`.
 - The caret, the selection and its handles are the platform's, and iOS draws all three in one colour.
   Compose has a separate one for the selection.
 - On iOS a line that is too long ends in an ellipsis until the field is focused, where Android cuts it
@@ -214,7 +333,8 @@ The type follows Dynamic Type, and the field grows with it.
 - Tracking is the system font's own. Material's 0.5 is Roboto's.
 - In a right-to-left layout the text starts at the right, whatever it is written in, from iOS 26. An
   earlier iOS puts Latin text at the left. The order of the characters is always the platform's: a
-  suffix of ".00" stays that way round, and Compose shows it as "00.".
+  suffix of ".00" stays that way round, and Compose shows it as "00.". A card number in fours is read from
+  the left, and Compose starts it at the right: "5678 1234".
 - In a field of several lines the Return key on the screen breaks the line. On a keyboard that is
   plugged in it ends editing, as it does in any SwiftUI `TextField`, where Android breaks the line.
 - On the Mac the lines of a field of several are set closer than 24. The platform's field pays no heed
