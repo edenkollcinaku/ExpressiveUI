@@ -1,237 +1,227 @@
 import SwiftUI
 
-/// Where an ``ExpressiveSearchBar`` puts its results once it expands.
+/// Where an ``ExpressiveSearchBar`` puts its results once it opens.
 public enum ExpressiveSearchPresentation: Hashable, Sendable {
-    /// The results drop below the input field, inside the bar's own surface, which grows to hold
-    /// them. Compose's `ExpandedDockedSearchBar` — what the spec asks for on a tablet or a desktop
-    /// window, where a search view across the whole screen would be far more room than a list of
-    /// suggestions needs.
+    /// The results open under the field, on one surface with it and as wide as the bar, over whatever
+    /// is there. Compose's `ExpandedDockedSearchBar`, for a tablet or a desktop window.
     case docked
-    /// The bar hands the screen over to the search view: the input field moves to the top, its
-    /// leading icon becomes a back arrow, and the results fill everything under it. Compose's
-    /// `ExpandedFullScreenSearchBar`, and Material's phone behaviour.
+    /// The bar grows until it is the whole window, with the results under a line. Compose's
+    /// `ExpandedFullScreenSearchBar`, for a phone.
     case fullScreen
+    /// The whole window as well, but the field keeps the shape and the place of the bar, on a view
+    /// that fades in behind it. Compose's `ExpandedFullScreenContainedSearchBar`, and the one
+    /// Expressive goes with an app bar.
+    case fullScreenContained
+    /// The bar stays as it is and the results drop from under it, with a gap between and a scrim over
+    /// the page. Compose's `ExpandedDockedSearchBarWithGap`.
+    case dockedWithGap
+
+    var isFullScreen: Bool { self == .fullScreen || self == .fullScreenContained }
 }
 
-/// `SearchBarTokens`, and the two sizes `SearchBar.kt` keeps as private constants.
-enum ExpressiveSearchMetrics {
-    /// `SearchBarTokens.ContainerHeight`.
-    static let inputFieldHeight: CGFloat = 56
-    /// `SearchBarTokens.ContainerShape` — corner full, which at 56pt tall is a capsule.
-    static let cornerRadius: CGFloat = 28
-    /// `SearchBarHorizontalPadding`.
-    static let horizontalPadding: CGFloat = 16
-    /// `SearchBarTokens.LeadingIconSize` / `TrailingIconSize`.
-    static let iconSize: CGFloat = 24
-    /// `SearchBarIconToTextPadding`.
-    static let iconToText: CGFloat = 16
-    /// `SearchBarDividerHeight`.
-    static let dividerHeight: CGFloat = 1
-    /// `DockedExpandedTableMinHeight`.
-    static let dockedTableHeight: CGFloat = 240
-    /// `bodyLarge`, which is what a search field's text and its placeholder are both set in.
-    static let textSize: CGFloat = 16
-
-    /// How tall the docked surface stands while it is expanded: the input field it keeps, the rule
-    /// under it, and the table.
-    ///
-    /// Compose caps the table at two thirds of the window and floors it at 240dp. A SwiftUI view
-    /// cannot ask how tall the window is without a `GeometryReader` wrapped around the call site,
-    /// so the table is given a definite height instead, defaulting to that floor.
-    static func dockedSurfaceHeight(tableHeight: CGFloat) -> CGFloat {
-        inputFieldHeight + dividerHeight + max(0, tableHeight)
-    }
-}
-
-/// Material 3's search bar: a capsule that takes a query, and the search view it expands into.
+/// Material 3's search bar, and the view of suggestions or results that it opens.
 ///
 /// ```swift
 /// @State private var query = ""
-/// @State private var searching = false
+/// @State private var isSearching = false
 ///
-/// ExpressiveSearchBar(text: $query, isExpanded: $searching) {
+/// ExpressiveSearchBar(text: $query, isExpanded: $isSearching) {
 ///     ForEach(suggestions(for: query), id: \.self) { suggestion in
 ///         Button(suggestion) {
 ///             query = suggestion
-///             searching = false
+///             isSearching = false
 ///         }
 ///     }
-/// } 
+/// }
 /// ```
 ///
-/// Collapsed it is a 56pt capsule with a magnifying glass, and it does not take the keyboard: a tap
-/// expands it, which is Compose's collapsed input field being `readOnly`. Expanded it takes focus,
-/// its leading icon becomes a back arrow, and the `results` builder is what fills the search view —
-/// suggestions, recent queries, or results as you type, whichever the screen has.
+/// Closed it is a bar with a magnifying glass, and a tap anywhere on it opens the view. That takes
+/// the keyboard, the magnifying glass becomes a back arrow, and `results` is shown under the field.
+/// Where, is up to the ``ExpressiveSearchPresentation``. It is drawn over the window, so nothing on
+/// the page moves.
 ///
-/// Where those results go is ``ExpressiveSearchPresentation``: `.fullScreen` is Material's phone
-/// behaviour and `.docked` drops them below the bar instead.
+/// Return submits the query and closes the view. What the query finds is the page's to show.
 ///
-/// `onSubmit` is the search itself. It fires on return and the bar collapses, so the query's own
-/// results are the page's business rather than the search view's — which is the split the spec
-/// draws, and why this view reports a query rather than owning one.
+/// The bar takes the width it is offered, up to 720. Left to itself — `fixedSize(horizontal: true,
+/// vertical: false)` — it is 360, and grows with its text.
 ///
-/// Without a `results` builder the bar is a plain docked search field: it takes the keyboard where
-/// it stands, never expands, and needs no `isExpanded` to bind.
-///
-/// Place it at the top of the screen it searches, as a top inset, so the page scrolls under it:
-///
-/// ```swift
-/// content
-///     .safeAreaInset(edge: .top) {
-///         ExpressiveSearchBar(text: $query, isExpanded: $searching) { ... }
-///             .padding(.horizontal, 16)
-///     }
-/// ```
+/// At the top of a screen put it in an ``ExpressiveSearchAppBar``.
 public struct ExpressiveSearchBar<Results: View, Trailing: View>: View {
-    @Environment(\.expressiveColors) private var colors
-
     private let text: Binding<String>
-    /// Nil is the plain-field case: there is no search view to show, so there is nothing to expand.
+    /// Nil for a field that is only that: it has nothing to open.
     private let isExpanded: Binding<Bool>?
-    private let placeholder: LocalizedStringKey
-    private let presentation: ExpressiveSearchPresentation
-    private let tableHeight: CGFloat
+    private let options: ExpressiveSearchFieldOptions
+    private let view: ExpressiveSearchViewOptions
     private let onSubmit: (String) -> Void
     private let trailing: Trailing
     private let results: Results
 
-    /// - Parameters:
-    ///   - text: The query. Read it to filter what `results` draws.
-    ///   - isExpanded: Whether the search view is up. Yours to set, so a result that is tapped can
-    ///     put it away — and so the bar can be opened by something other than itself.
-    ///   - placeholder: What stands in the field while the query is empty. Material asks for a verb
-    ///     and a noun — "Search songs" rather than "Search".
-    ///   - presentation: `.fullScreen` is the phone behaviour; `.docked` keeps the results under the
-    ///     bar. See ``ExpressiveSearchPresentation``.
-    ///   - tableHeight: How tall the docked table stands. 240 is `DockedExpandedTableMinHeight`.
-    ///     Ignored when `.fullScreen`.
-    ///   - onSubmit: The search. Fires on return, after which the bar collapses.
-    ///   - trailing: Drawn at the end of the field, after the clear button — Material's trailing
-    ///     slot, which is where an avatar or a voice-search button goes.
-    ///   - results: The search view's content. It is scrolled for you.
-    public init(
+    fileprivate init(
         text: Binding<String>,
-        isExpanded: Binding<Bool>,
-        placeholder: LocalizedStringKey = "Search",
-        presentation: ExpressiveSearchPresentation = .fullScreen,
-        tableHeight: CGFloat = 240,
-        onSubmit: @escaping (String) -> Void = { _ in },
-        @ViewBuilder trailing: () -> Trailing,
-        @ViewBuilder results: () -> Results
+        isExpanded: Binding<Bool>?,
+        options: ExpressiveSearchFieldOptions,
+        view: ExpressiveSearchViewOptions = ExpressiveSearchViewOptions(),
+        onSubmit: @escaping (String) -> Void,
+        trailing: Trailing,
+        results: Results
     ) {
         self.text = text
         self.isExpanded = isExpanded
-        self.placeholder = placeholder
-        self.presentation = presentation
-        self.tableHeight = tableHeight
+        self.options = options
+        self.view = view
         self.onSubmit = onSubmit
-        self.trailing = trailing()
-        self.results = results()
+        self.trailing = trailing
+        self.results = results
     }
 
     public var body: some View {
-        surface
-            .modifier(
-                FullScreenSearchView(
-                    isPresented: fullScreenBinding,
-                    text: text,
-                    placeholder: placeholder,
-                    onSubmit: onSubmit,
-                    trailing: trailing,
-                    results: results
-                )
+        if let isExpanded {
+            ExpressiveOpeningSearchBar(
+                text: text, isExpanded: isExpanded, options: options, view: view,
+                onSubmit: onSubmit, trailing: trailing, results: results
             )
-    }
-
-    private var expanded: Bool { isExpanded?.wrappedValue ?? false }
-    /// The docked table is the only thing that changes this view's own size; the full-screen search
-    /// view is presented over the screen, and the bar it left behind stays a capsule.
-    private var showsTable: Bool { expanded && presentation == .docked }
-
-    private var surface: some View {
-        VStack(spacing: 0) {
-            SearchInputField(
-                text: text,
-                placeholder: placeholder,
-                isEditable: expanded || isExpanded == nil,
-                showsBackButton: showsTable,
-                autofocus: showsTable,
-                onTap: { setExpanded(true) },
-                onBack: { setExpanded(false) },
-                onSubmit: { query in
-                    setExpanded(false)
-                    onSubmit(query)
-                },
-                trailing: trailing
+        } else {
+            ExpressiveSearchInputField(
+                text: text, options: options, role: .inPlace, onSubmit: onSubmit, trailing: trailing
             )
-
-            if showsTable {
-                Rectangle()
-                    .fill(colors.outlineVariant)
-                    .frame(height: ExpressiveSearchMetrics.dividerHeight)
-                ScrollView {
-                    results
-                }
-                .frame(height: tableHeight)
-            }
+            .modifier(ExpressiveSearchBarSurface(options: options, elevation: view.elevation))
         }
-        .frame(maxWidth: .infinity)
-        .background {
-            // `SearchBarDefaults.TonalElevation` is level 0: the bar is not tinted up from the
-            // surface, it is painted on a container token that is already a step above it. The
-            // shadow is level 0 too while the bar is a bar, and the spec's level 3 once it is a
-            // search view — a docked table floats over the page, and a page it does not cover is
-            // the one thing that can show it is floating.
-            RoundedRectangle(cornerRadius: ExpressiveSearchMetrics.cornerRadius, style: .continuous)
-                .fill(colors.surfaceContainerHigh)
-                .expressiveElevation(showsTable ? .level3 : .level0)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: ExpressiveSearchMetrics.cornerRadius, style: .continuous))
-        // The surface grows on the spatial spring, so the table arrives with the overshoot every
-        // other Expressive component has, while the rule and the results inside it only fade.
-        .animation(ExpressiveMotion.defaultSpatial, value: showsTable)
-    }
-
-    private func setExpanded(_ value: Bool) {
-        guard let isExpanded, isExpanded.wrappedValue != value else { return }
-        guard presentation == .docked else {
-            // A cover or a sheet runs its own arrival. Handed a spring as well, it spends it on the
-            // first layout of everything inside it — every child animating from where it was
-            // placed before the surface had a size, which reads as the contents flying in from a
-            // corner. The docked surface is the only one whose growth is this view's to animate.
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                isExpanded.wrappedValue = value
-            }
-            return
-        }
-        withAnimation(ExpressiveMotion.defaultSpatial) {
-            isExpanded.wrappedValue = value
-        }
-    }
-
-    /// Reads false for a docked bar, so the cover is never the one presenting it.
-    private var fullScreenBinding: Binding<Bool> {
-        Binding(
-            get: { presentation == .fullScreen && expanded },
-            set: { newValue in
-                guard presentation == .fullScreen else { return }
-                isExpanded?.wrappedValue = newValue
-            }
-        )
     }
 }
 
-public extension ExpressiveSearchBar where Trailing == EmptyView {
-    /// A search bar with nothing in its trailing slot.
+public extension ExpressiveSearchBar {
+    /// A search bar with something in its trailing slot.
+    ///
+    /// - Parameters:
+    ///   - text: The query. Read it to choose the `results`.
+    ///   - isExpanded: Whether the view is open. Yours to set, so that a suggestion can close it and
+    ///     something other than the bar can open it. A bar that is made with it true starts out open.
+    ///     To open or close it without the animation, set it in a transaction that has
+    ///     `disablesAnimations`. Compose's `SearchBarState.targetValue`.
+    ///   - placeholder: What stands in the field while it is empty. Material asks for what is
+    ///     searched: "Search songs" rather than "Search".
+    ///   - presentation: See ``ExpressiveSearchPresentation``.
+    ///   - tableHeight: The height of docked results. Nil is Material's: as tall as they are, but no
+    ///     less than 240 with the field, and no more than two thirds of the window, or half of it
+    ///     with a gap. They scroll if there is more.
+    ///   - showsClearButton: Whether there is a button to empty the field while there is text in it.
+    ///   - collapsesOnSubmit: Whether the view closes when the query is submitted. False leaves that
+    ///     to `onSubmit`, as Compose does.
+    ///   - progress: Told how far open the view is, from 0 to 1, on every frame while it moves.
+    ///     Compose's `SearchBarState.progress`, for something on the page that goes along with it.
+    ///   - onSubmit: The search itself. Called on return.
+    ///   - trailing: The end of the field, after the clear button. A button in it is an icon button.
+    ///   - results: What the view shows, from the leading edge and with nothing between. It is
+    ///     scrolled for you.
     init(
         text: Binding<String>,
         isExpanded: Binding<Bool>,
         placeholder: LocalizedStringKey = "Search",
         presentation: ExpressiveSearchPresentation = .fullScreen,
-        tableHeight: CGFloat = 240,
+        tableHeight: CGFloat? = nil,
+        showsClearButton: Bool = true,
+        collapsesOnSubmit: Bool = true,
+        colors: ExpressiveSearchBarColors = ExpressiveSearchBarColors(),
+        labels: ExpressiveSearchBarLabels = ExpressiveSearchBarLabels(),
+        progress: Binding<Double>? = nil,
+        onSubmit: @escaping (String) -> Void = { _ in },
+        @ViewBuilder trailing: () -> Trailing,
+        @ViewBuilder results: () -> Results
+    ) {
+        self.init(
+            text: text,
+            isExpanded: isExpanded,
+            options: ExpressiveSearchFieldOptions(
+                placeholder: placeholder == "" ? nil : Text(placeholder),
+                showsClearButton: showsClearButton, colors: colors,
+                isContained: presentation == .fullScreenContained, labels: labels
+            ),
+            view: ExpressiveSearchViewOptions(
+                presentation: presentation, tableHeight: tableHeight,
+                collapsesOnSubmit: collapsesOnSubmit, progress: progress
+            ),
+            onSubmit: onSubmit,
+            trailing: trailing(),
+            results: results()
+        )
+    }
+
+    /// A search bar with every slot and measure Compose's has.
+    ///
+    /// - Parameters:
+    ///   - tableHeight: See the other initialiser, for this and what is not listed here.
+    ///   - isReadOnly: The query can be selected and copied, but not typed.
+    ///   - lineLimits: One line, unless you say otherwise.
+    ///   - textStyle: The role the query is set in.
+    ///   - shape: The corners of the closed bar. Fully round unless you say otherwise.
+    ///   - dockedShape: The corners of the surface a `.docked` view opens on. Nil is `extraLarge`.
+    ///   - dropdownShape: The corners of the results in a `.dockedWithGap` view.
+    ///   - dropdownGap: How far under the bar those results are.
+    ///   - elevation: How far the bar and its view stand off the page. Material has them flat.
+    ///   - placeholder: A string that is only known at run time is `Text(verbatim: name)`.
+    ///   - prefix: In front of the query, and `suffix` after it.
+    ///   - leadingIcon: The start of the field, given whether the view is open. It takes the place of
+    ///     the back arrow too, so it should have a way to close the view.
+    init<LeadingIcon: View>(
+        text: Binding<String>,
+        isExpanded: Binding<Bool>,
+        presentation: ExpressiveSearchPresentation = .fullScreen,
+        tableHeight: CGFloat? = nil,
+        isReadOnly: Bool = false,
+        lineLimits: ExpressiveTextFieldLineLimits = .singleLine,
+        textStyle: KeyPath<ExpressiveTypography, ExpressiveTextStyle> = \.bodyLarge,
+        shape: ExpressiveCornerShape = ExpressiveCornerShape(.full),
+        dockedShape: ExpressiveCornerShape? = nil,
+        dropdownShape: ExpressiveCornerShape = ExpressiveCornerShape(12),
+        dropdownGap: CGFloat = 2,
+        elevation: ExpressiveElevation = .level0,
+        showsClearButton: Bool = true,
+        collapsesOnSubmit: Bool = true,
+        colors: ExpressiveSearchBarColors = ExpressiveSearchBarColors(),
+        labels: ExpressiveSearchBarLabels = ExpressiveSearchBarLabels(),
+        progress: Binding<Double>? = nil,
+        onSubmit: @escaping (String) -> Void = { _ in },
+        placeholder: Text? = nil,
+        prefix: Text? = nil,
+        suffix: Text? = nil,
+        @ViewBuilder leadingIcon: @escaping (_ isExpanded: Bool) -> LeadingIcon,
+        @ViewBuilder trailing: () -> Trailing = { EmptyView() },
+        @ViewBuilder results: () -> Results
+    ) {
+        self.init(
+            text: text,
+            isExpanded: isExpanded,
+            options: ExpressiveSearchFieldOptions(
+                placeholder: placeholder, prefix: prefix, suffix: suffix, isReadOnly: isReadOnly,
+                lineLimits: lineLimits, textStyle: textStyle, shape: shape, showsClearButton: showsClearButton,
+                colors: colors, isContained: presentation == .fullScreenContained, labels: labels,
+                leadingIcon: { AnyView(leadingIcon($0)) }
+            ),
+            view: ExpressiveSearchViewOptions(
+                presentation: presentation, tableHeight: tableHeight, dockedShape: dockedShape,
+                dropdownShape: dropdownShape, dropdownGap: dropdownGap, elevation: elevation,
+                collapsesOnSubmit: collapsesOnSubmit, progress: progress
+            ),
+            onSubmit: onSubmit,
+            trailing: trailing(),
+            results: results()
+        )
+    }
+}
+
+public extension ExpressiveSearchBar where Trailing == EmptyView {
+    /// A search bar with nothing in its trailing slot. See the other initialisers for the parameters.
+    init(
+        text: Binding<String>,
+        isExpanded: Binding<Bool>,
+        placeholder: LocalizedStringKey = "Search",
+        presentation: ExpressiveSearchPresentation = .fullScreen,
+        tableHeight: CGFloat? = nil,
+        showsClearButton: Bool = true,
+        collapsesOnSubmit: Bool = true,
+        colors: ExpressiveSearchBarColors = ExpressiveSearchBarColors(),
+        labels: ExpressiveSearchBarLabels = ExpressiveSearchBarLabels(),
+        progress: Binding<Double>? = nil,
         onSubmit: @escaping (String) -> Void = { _ in },
         @ViewBuilder results: () -> Results
     ) {
@@ -241,6 +231,11 @@ public extension ExpressiveSearchBar where Trailing == EmptyView {
             placeholder: placeholder,
             presentation: presentation,
             tableHeight: tableHeight,
+            showsClearButton: showsClearButton,
+            collapsesOnSubmit: collapsesOnSubmit,
+            colors: colors,
+            labels: labels,
+            progress: progress,
             onSubmit: onSubmit,
             trailing: { EmptyView() },
             results: results
@@ -249,10 +244,8 @@ public extension ExpressiveSearchBar where Trailing == EmptyView {
 }
 
 public extension ExpressiveSearchBar where Results == EmptyView {
-    /// The plain docked search field: the capsule and nothing else.
-    ///
-    /// It takes the keyboard where it stands and never expands, which is the right shape for a
-    /// screen that filters a list it is already showing.
+    /// A search field with nothing to open: it is typed in where it stands, for a page that filters a
+    /// list it is already showing.
     ///
     /// ```swift
     /// ExpressiveSearchBar(text: $filter, placeholder: "Search songs")
@@ -260,286 +253,159 @@ public extension ExpressiveSearchBar where Results == EmptyView {
     init(
         text: Binding<String>,
         placeholder: LocalizedStringKey = "Search",
+        showsClearButton: Bool = true,
+        colors: ExpressiveSearchBarColors = ExpressiveSearchBarColors(),
+        labels: ExpressiveSearchBarLabels = ExpressiveSearchBarLabels(),
         onSubmit: @escaping (String) -> Void = { _ in },
         @ViewBuilder trailing: () -> Trailing
     ) {
-        self.text = text
-        self.isExpanded = nil
-        self.placeholder = placeholder
-        self.presentation = .docked
-        self.tableHeight = 0
-        self.onSubmit = onSubmit
-        self.trailing = trailing()
-        self.results = EmptyView()
-    }
-}
-
-public extension ExpressiveSearchBar where Results == EmptyView, Trailing == EmptyView {
-    /// The plain docked search field, with nothing in its trailing slot.
-    init(
-        text: Binding<String>,
-        placeholder: LocalizedStringKey = "Search",
-        onSubmit: @escaping (String) -> Void = { _ in }
-    ) {
-        self.init(text: text, placeholder: placeholder, onSubmit: onSubmit, trailing: { EmptyView() })
-    }
-}
-
-// MARK: - The input field
-
-/// `SearchBarDefaults.InputField`: the 56pt row of leading icon, query, and trailing content that
-/// both the bar and the search view are built around.
-private struct SearchInputField<Trailing: View>: View {
-    @Environment(\.expressiveColors) private var colors
-    @Environment(\.isEnabled) private var isEnabled
-    @FocusState private var focused: Bool
-
-    let text: Binding<String>
-    let placeholder: LocalizedStringKey
-    /// False is Compose's `readOnly` collapsed field: the row shows the query but will not take the
-    /// keyboard, because a tap on it is a tap on the bar and the bar's job is to expand.
-    let isEditable: Bool
-    let showsBackButton: Bool
-    let autofocus: Bool
-    let onTap: () -> Void
-    let onBack: () -> Void
-    let onSubmit: (String) -> Void
-    let trailing: Trailing
-
-    var body: some View {
-        HStack(spacing: ExpressiveSearchMetrics.iconToText) {
-            leadingIcon
-            query
-            if !text.wrappedValue.isEmpty {
-                clearButton
-            }
-            trailing
-                .font(.system(size: ExpressiveSearchMetrics.iconSize * 0.8))
-                .foregroundStyle(iconColor)
-        }
-        .padding(.horizontal, ExpressiveSearchMetrics.horizontalPadding)
-        .frame(height: ExpressiveSearchMetrics.inputFieldHeight)
-        // The whole collapsed bar is the tap target, icon and padding included, rather than the
-        // query alone. The buttons in the row keep their own taps: a `Button` takes a tap before
-        // the gesture on the view it sits in, so clearing a collapsed bar clears it instead of
-        // expanding it.
-        .contentShape(Rectangle())
-        .modifier(TapToExpand(isActive: !isEditable, action: onTap))
-        .onChange(of: autofocus) { shouldFocus in
-            // The search view arrives focused, and the bar it collapses back into does not — a
-            // keyboard over a page that is no longer searching is a keyboard with nothing to type
-            // into.
-            setFocus(shouldFocus)
-        }
-        .onAppear {
-            // The docked bar swaps its collapsed label for a real field as it expands, so the field
-            // the focus is meant for is new on this update — and the search view's field is new on
-            // the one that presents it.
-            setFocus(autofocus)
-        }
-    }
-
-    private var leadingIcon: some View {
-        Group {
-            if showsBackButton {
-                Button(action: onBack) {
-                    Image(systemName: "arrow.left")
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("Back"))
-            } else {
-                Image(systemName: "magnifyingglass")
-            }
-        }
-        .font(.system(size: ExpressiveSearchMetrics.iconSize * 0.8))
-        .frame(width: ExpressiveSearchMetrics.iconSize, height: ExpressiveSearchMetrics.iconSize)
-        .foregroundStyle(iconColor)
-    }
-
-    private var query: some View {
-        Group {
-            if isEditable {
-                // The placeholder is drawn rather than passed as a `prompt`, which SwiftUI paints
-                // with its own secondary colour: Material's is `onSurfaceVariant`, and on a
-                // disabled field it is the same 38% as everything else in the row.
-                TextField("", text: text)
-                    .textFieldStyle(.plain)
-                    .focused($focused)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    // The caret is the one part of a text field Material paints with the accent.
-                    .tint(colors.primary)
-                    .foregroundStyle(textColor)
-                    .onSubmit { onSubmit(text.wrappedValue) }
-                    .overlay(alignment: .leading) {
-                        if text.wrappedValue.isEmpty {
-                            Text(placeholder)
-                                .lineLimit(1)
-                                .foregroundStyle(placeholderColor)
-                                .allowsHitTesting(false)
-                        }
-                    }
-            } else {
-                // A collapsed bar draws its query rather than editing it, and the whole row is the
-                // tap target that opens the search view.
-                collapsedQuery
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        // `bodyLarge`. Its 0.5 tracking is left to the system: SwiftUI's `tracking` reaches a
-        // `Text` and not the text inside a `TextField`, and a placeholder tracked wider than the
-        // query that replaces it would shift as you typed.
-        .font(.system(size: ExpressiveSearchMetrics.textSize))
-        .accessibilityLabel(Text(placeholder))
-        .accessibilityAddTraits(.isSearchField)
-    }
-
-    @ViewBuilder
-    private var collapsedQuery: some View {
-        if text.wrappedValue.isEmpty {
-            Text(placeholder).foregroundStyle(placeholderColor)
-        } else {
-            Text(verbatim: text.wrappedValue).foregroundStyle(textColor)
-        }
-    }
-
-    private var clearButton: some View {
-        Button {
-            text.wrappedValue = ""
-            // Clearing is not leaving: the field keeps the keyboard so the next query can be typed
-            // straight away, which is what the trailing icon is for.
-            if isEditable { focused = true }
-        } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: ExpressiveSearchMetrics.iconSize * 0.7))
-                .frame(width: ExpressiveSearchMetrics.iconSize, height: ExpressiveSearchMetrics.iconSize)
-                .foregroundStyle(iconColor)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("Clear"))
-    }
-
-    /// Focus is taken on the *next* turn of the main queue rather than this one. The field that is
-    /// to take it is created by the same update that asks for it — a collapsed bar draws its query
-    /// as a label until it expands — and a `FocusState` written before SwiftUI has installed the
-    /// field it belongs to is written to nothing.
-    private func setFocus(_ shouldFocus: Bool) {
-        guard shouldFocus else {
-            focused = false
-            return
-        }
-        DispatchQueue.main.async { focused = true }
-    }
-
-    /// Material's disabled content is `onSurface` at 38%, whichever part it is.
-    private var iconColor: Color {
-        isEnabled ? colors.onSurfaceVariant : colors.onSurface.opacity(0.38)
-    }
-
-    private var textColor: Color {
-        isEnabled ? colors.onSurface : colors.onSurface.opacity(0.38)
-    }
-
-    private var placeholderColor: Color {
-        isEnabled ? colors.onSurfaceVariant : colors.onSurface.opacity(0.38)
-    }
-}
-
-/// A tap gesture only while the bar is collapsed. An editable field must keep its own taps, which
-/// are how a caret is placed.
-private struct TapToExpand: ViewModifier {
-    let isActive: Bool
-    let action: () -> Void
-
-    func body(content: Content) -> some View {
-        if isActive {
-            content.onTapGesture(perform: action)
-        } else {
-            content
-        }
-    }
-}
-
-// MARK: - The full-screen search view
-
-/// Presents the search view over the screen.
-///
-/// It is the platform's own presentation rather than a reimplementation of one — a cover on iOS, a
-/// sheet on macOS, which has no cover. The arrival is the platform's, and nothing here adds to it:
-/// an animation spent on this surface reaches the update that first gives it and its results a
-/// size, and animating a layout from nothing is the contents flying in from a corner. What the
-/// cover cannot be told on iOS 16 is how it should arrive, so the surface slides up from the bottom
-/// rather than growing out of the bar.
-private struct FullScreenSearchView<Trailing: View, Results: View>: ViewModifier {
-    let isPresented: Binding<Bool>
-    let text: Binding<String>
-    let placeholder: LocalizedStringKey
-    let onSubmit: (String) -> Void
-    let trailing: Trailing
-    let results: Results
-
-    func body(content: Content) -> some View {
-        #if os(iOS)
-        content.fullScreenCover(isPresented: isPresented) { view }
-        #else
-        content.sheet(isPresented: isPresented) {
-            view.frame(minWidth: 360, minHeight: 480)
-        }
-        #endif
-    }
-
-    private var view: some View {
-        ExpandedSearchSurface(
+        self.init(
             text: text,
-            placeholder: placeholder,
-            onDismiss: { isPresented.wrappedValue = false },
+            isExpanded: nil,
+            options: ExpressiveSearchFieldOptions(
+                placeholder: placeholder == "" ? nil : Text(placeholder),
+                showsClearButton: showsClearButton, colors: colors, labels: labels
+            ),
             onSubmit: onSubmit,
-            trailing: trailing,
-            results: results
+            trailing: trailing(),
+            results: EmptyView()
         )
     }
 }
 
-private struct ExpandedSearchSurface<Trailing: View, Results: View>: View {
-    @Environment(\.expressiveColors) private var colors
+public extension ExpressiveSearchBar where Results == EmptyView, Trailing == EmptyView {
+    /// A search field with nothing to open, and nothing in its trailing slot.
+    init(
+        text: Binding<String>,
+        placeholder: LocalizedStringKey = "Search",
+        showsClearButton: Bool = true,
+        colors: ExpressiveSearchBarColors = ExpressiveSearchBarColors(),
+        labels: ExpressiveSearchBarLabels = ExpressiveSearchBarLabels(),
+        onSubmit: @escaping (String) -> Void = { _ in }
+    ) {
+        self.init(
+            text: text, placeholder: placeholder, showsClearButton: showsClearButton,
+            colors: colors, labels: labels, onSubmit: onSubmit, trailing: { EmptyView() }
+        )
+    }
+}
+
+// MARK: - The closed bar
+
+/// The bar, and the view it presents over the window.
+private struct ExpressiveOpeningSearchBar<Trailing: View, Results: View>: View {
+    @Environment(\.expressiveMotion) private var motion
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.expressiveSearchAppBar) private var appBar
 
     let text: Binding<String>
-    let placeholder: LocalizedStringKey
-    let onDismiss: () -> Void
+    let isExpanded: Binding<Bool>
+    let options: ExpressiveSearchFieldOptions
+    let view: ExpressiveSearchViewOptions
     let onSubmit: (String) -> Void
     let trailing: Trailing
     let results: Results
 
+    /// `SearchBarState.isExpanded`: from when the view is first seen until it has gone, which is some
+    /// time after `isExpanded` says it should go.
+    @State private var isOpen = false
+    /// `rememberSearchBarState(initialValue = Expanded)`: true until it has been closed once.
+    @State private var wasMadeOpen: Bool
+
+    init(
+        text: Binding<String>, isExpanded: Binding<Bool>, options: ExpressiveSearchFieldOptions,
+        view: ExpressiveSearchViewOptions, onSubmit: @escaping (String) -> Void, trailing: Trailing, results: Results
+    ) {
+        self.text = text
+        self.isExpanded = isExpanded
+        self.options = options
+        self.view = view
+        self.onSubmit = onSubmit
+        self.trailing = trailing
+        self.results = results
+        _wasMadeOpen = State(initialValue: isExpanded.wrappedValue)
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            SearchInputField(
-                text: text,
-                placeholder: placeholder,
-                isEditable: true,
-                showsBackButton: true,
-                autofocus: true,
-                onTap: {},
-                onBack: onDismiss,
-                onSubmit: { query in
-                    onDismiss()
-                    onSubmit(query)
-                },
-                trailing: trailing
-            )
+        // Compose hides the bar of an app bar while a full-screen view closes over it. A contained
+        // one fades, and there would be two bars to be seen through it.
+        let isHidden = appBar != nil && view.presentation.isFullScreen && isOpen && !isExpanded.wrappedValue
 
-            Rectangle()
-                .fill(colors.outlineVariant)
-                .frame(height: ExpressiveSearchMetrics.dividerHeight)
-
-            ScrollView {
-                results
+        ExpressiveSearchInputField(
+            text: text, options: options, role: .bar(isOpen: isOpen, open: { set(true) }),
+            onSubmit: { _ in }, trailing: trailing
+        )
+        .modifier(ExpressiveSearchBarSurface(options: options, elevation: view.elevation))
+        .opacity(isHidden ? 0 : 1)
+        .animation(nil, value: isHidden)
+        .onChange(of: isExpanded.wrappedValue) { if !$0 { wasMadeOpen = false } }
+        .expressivePresentation(
+            isPresented: isExpanded,
+            exitDuration: view.presentation.closing(in: motion).arrivalTime(
+                tolerance: ExpressiveSearchMetrics.arrivalTolerance
+            ) + 0.1,
+            // `enabled` is the input field's in Compose. A view that is open when its bar is disabled can
+            // still be closed, and a full-screen one has no other way out on a phone.
+            staysEnabled: true,
+            onDismissRequest: { set(false) }
+        ) {
+            ExpressiveSearchView(
+                view: view, options: options, startsOpen: wasMadeOpen, isOpen: $isOpen, close: { set(false) }
+            ) { isLeaving in
+                ExpressiveSearchInputField(
+                    text: text, options: options, role: .view(isLeaving: isLeaving, close: { set(false) }),
+                    onSubmit: submit, trailing: trailing
+                )
+                .disabled(!isEnabled)
+            } results: {
+                results.disabled(!isEnabled)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        // Corner 0 and the full width: `SearchBarDefaults.fullScreenShape` is a rectangle, and the
-        // container paints into the safe areas so the status bar sits on the search view rather than
-        // on the page it covered.
-        .background(colors.surfaceContainerHigh.ignoresSafeArea())
+    }
+
+    private func set(_ value: Bool) {
+        if isExpanded.wrappedValue != value { isExpanded.wrappedValue = value }
+    }
+
+    private func submit(_ query: String) {
+        if view.collapsesOnSubmit { set(false) }
+        onSubmit(query)
+    }
+}
+
+/// The container a bar is drawn on, and its width.
+private struct ExpressiveSearchBarSurface: ViewModifier {
+    @Environment(\.expressiveColors) private var scheme
+    @Environment(\.expressiveSearchAppBar) private var appBar
+
+    let options: ExpressiveSearchFieldOptions
+    let elevation: ExpressiveElevation
+
+    func body(content: Content) -> some View {
+        ExpressiveSearchBarWidth(hugs: appBar != nil) {
+            content.background {
+                options.shape
+                    .fill(appBar?.barContainer ?? options.colors.resolvedContainer(in: scheme))
+                    .expressiveElevation(elevation)
+            }
+        }
+    }
+}
+
+/// What an ``ExpressiveSearchAppBar`` tells the bar in it.
+struct ExpressiveSearchAppBarContext: Equatable {
+    /// The bar's container once the page is under the app bar. Nil until then.
+    var barContainer: Color?
+}
+
+private struct ExpressiveSearchAppBarContextKey: EnvironmentKey {
+    static let defaultValue: ExpressiveSearchAppBarContext? = nil
+}
+
+extension EnvironmentValues {
+    /// Nil for a search bar that is not in an app bar.
+    var expressiveSearchAppBar: ExpressiveSearchAppBarContext? {
+        get { self[ExpressiveSearchAppBarContextKey.self] }
+        set { self[ExpressiveSearchAppBarContextKey.self] = newValue }
     }
 }
