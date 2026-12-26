@@ -259,6 +259,47 @@ final class ExpressiveMenuTests: XCTestCase {
         XCTAssertEqual(widths(), [off + 20, off])
     }
 
+    /// Only the fill, the corners and a tick that opens take time. `MenuDefaults` hands the text and the
+    /// icons their colours as they are.
+    @MainActor
+    func testTextAndIconsChangeAtOnceInAnAnimation() throws {
+        final class Model: ObservableObject { @Published var isOn = false }
+        struct Host: View {
+            @ObservedObject var model: Model
+            let log: FrameLog
+            private let off = Color(red: 1, green: 0, blue: 0)
+            private let on = Color(red: 0, green: 0, blue: 1)
+
+            var body: some View {
+                ExpressiveMenu(groups: [.init(items: [
+                    // The slots are filled with the colour they are given.
+                    ExpressiveMenuItem("", isOn: $model.isOn)
+                        .leadingContent { off.logFrame("icon", to: log) }
+                        .checkedLeadingContent { on }
+                        .labelContent { Rectangle().frame(height: 20).logFrame("label", to: log) }
+                        .trailingContent { Rectangle().frame(width: 20, height: 20).logFrame("trailing", to: log) }
+                ])], colors: ExpressiveMenuColors(
+                    text: off, trailing: off, selectedContainer: .white, selectedText: on, selectedTrailing: on
+                ))
+                .fixedSize()
+                .environment(\.colorScheme, .light)
+            }
+        }
+
+        let (model, log) = (Model(), FrameLog())
+        let window = offscreenWindow(Host(model: model, log: log), size: CGSize(width: 400, height: 200))
+        defer { window.close() }
+        let parts = ["icon", "label", "trailing"]
+        for part in parts { XCTAssertGreaterThan(try colour(at: log[part], in: window).redComponent, 0.9, part) }
+        withAnimation(.linear(duration: 2)) { model.isOn = true }
+        settle(0.3)
+        for part in parts {
+            let colour = try colour(at: log[part], in: window)
+            XCTAssertGreaterThan(colour.blueComponent, 0.9, part)
+            XCTAssertLessThan(colour.redComponent, 0.1, part)
+        }
+    }
+
     @MainActor
     func testAMenuWithNothingInIt() {
         XCTAssertEqual(size(ExpressiveMenu(groups: [])).height, 0)

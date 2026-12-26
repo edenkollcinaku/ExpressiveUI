@@ -48,7 +48,7 @@ Strings are `LocalizedStringKey`. For text that is only known at run time, or fo
 ```swift
 ExpressiveMenuItem("", systemImage: "person") { open(person) }
     .labelContent { Text(verbatim: person.name) }
-    .trailingContent { Badge(person.unread) }
+    .trailingContent { ExpressiveBadge(person.unread) }
 ```
 
 `leadingContent`, `checkedLeadingContent`, `supportingContent` and, on a group, `labelContent` are the

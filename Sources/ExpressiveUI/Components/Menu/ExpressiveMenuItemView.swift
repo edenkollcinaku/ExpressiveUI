@@ -74,10 +74,12 @@ struct ExpressiveMenuItemView: View {
                 control { label, isPressed in
                     stateLayer(over: label, in: Rectangle(), isPressed).contentShape(Rectangle())
                 }
+                .expressiveMovesAsOne()
             }
         case let .chip(index, count):
             ExpressiveMenuPreferredWidth {
                 control { label, isPressed in chip(label, isPressed, index, count) }
+                    .expressiveMovesAsOne()
             }
             // `DropdownMenuSelectableItemPadding` and `…WithSupportTexPadding`. An item with one line
             // gets its two points above and below from the 48 it is centred in.
@@ -134,7 +136,7 @@ struct ExpressiveMenuItemView: View {
     /// the three `Role.Button`, `Role.Checkbox` and `Role.RadioButton`.
     @ViewBuilder
     private func control<Body: View>(@ViewBuilder _ draw: @escaping (ButtonStyleConfiguration.Label, Bool) -> Body) -> some View {
-        let button = Button(action: activate) { content }.buttonStyle(ExpressivePressStyle(draw))
+        let button = Button(changingLabel: activate) { content }.buttonStyle(ExpressivePressStyle(draw))
         switch item.kind {
         case .checkable:
             button.accessibilityRepresentation {
@@ -209,7 +211,16 @@ struct ExpressiveMenuItemView: View {
         .padding(padding)
         // `MenuListItemContainerHeight` and `SegmentedMenuTokens.Item`.
         .frame(maxWidth: .infinity, minHeight: look == .row ? 48 : 44)
+        // Whatever the page does it in, a colour or an icon that goes with the state is there at once.
+        .animation(nil, value: state)
     }
+
+    private struct State: Equatable {
+        let isOn: Bool
+        let paint: ExpressiveMenuItemPaint
+    }
+
+    private var state: State { State(isOn: isOn, paint: paint) }
 
     @ViewBuilder private var label: some View {
         if let label = item.slots.label {
@@ -248,7 +259,8 @@ struct ExpressiveMenuItemView: View {
         if let restingIcon {
             isOn ? checkedIcon ?? restingIcon : restingIcon
         } else if let checkedIcon {
-            ExpressiveMenuReveal(amount: isOn ? 1 : 0) { checkedIcon }
+            // The icon opens on springs, and its colour is not on them.
+            ExpressiveMenuReveal(amount: isOn ? 1 : 0) { checkedIcon.animation(nil, value: state) }
                 .clipped()
                 .animation(motion.fastSpatial, value: isOn)
                 .opacity(isOn ? 1 : 0)

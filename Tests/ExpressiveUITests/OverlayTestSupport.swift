@@ -39,6 +39,27 @@ func offscreenWindow<Content: View>(_ content: Content, size: CGSize) -> NSWindo
     return window
 }
 
+extension ExpressiveMotionScheme {
+    /// Springs that take seconds, for looking at something on its way.
+    static let slow: ExpressiveMotionScheme = {
+        let spring = ExpressiveSpring(dampingRatio: 1, stiffness: 4)
+        return ExpressiveMotionScheme(
+            defaultSpatial: spring, fastSpatial: spring, slowSpatial: spring,
+            defaultEffects: spring, fastEffects: spring, slowEffects: spring
+        )
+    }()
+}
+
+/// What is drawn in the middle of `frame`, which is in the coordinates of the window.
+@MainActor
+func colour(at frame: CGRect, in window: NSWindow) throws -> NSColor {
+    let view = try XCTUnwrap(window.contentView)
+    let picture = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: picture)
+    let scale = CGFloat(picture.pixelsWide) / view.bounds.width
+    return try XCTUnwrap(picture.colorAt(x: Int(frame.midX * scale), y: Int(frame.midY * scale))?.usingColorSpace(.sRGB))
+}
+
 @MainActor
 func settle(_ seconds: TimeInterval) {
     RunLoop.main.run(until: Date().addingTimeInterval(seconds))
