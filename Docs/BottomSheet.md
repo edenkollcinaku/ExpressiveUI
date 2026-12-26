@@ -183,7 +183,8 @@ passes its speed to the next.
 ## Accessibility
 
 The handle is a button named *Drag handle*, with *Expand*, *Collapse* and *Dismiss bottom sheet* as
-actions when there is something for them to do. The page behind is a button named *Close sheet*.
+actions when there is something for them to do. The [scrim](Scrim.md) is a button named *Close sheet*,
+unless `dismissesOnScrimTap` is false and there is nothing for it to do.
 VoiceOver stays in a modal sheet while it is up, and cannot reach one that is hidden. The strings are
 Compose's own and can be replaced with `labels`.
 

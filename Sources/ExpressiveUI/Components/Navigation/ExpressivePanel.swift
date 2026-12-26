@@ -55,7 +55,6 @@ struct ExpressiveModalPanel<Panel: View>: View {
 
 /// As dark as the panel is open. Unlike a bottom sheet's, it follows the finger.
 private struct ExpressivePanelScrim: View {
-    @Environment(\.expressiveColors) private var colors
     @ObservedObject var position: ExpressiveDraggedPosition
     let width: CGFloat
     let color: Color?
@@ -63,17 +62,7 @@ private struct ExpressivePanelScrim: View {
     let onTap: (() -> Void)?
 
     var body: some View {
-        // `ScrimTokens.ContainerOpacity`.
-        (color ?? colors.scrim.opacity(0.32))
-            .opacity(position.openness(width: width))
-            .ignoresSafeArea()
-            .contentShape(Rectangle())
-            .onTapGesture { onTap?() }
-            .allowsHitTesting(onTap != nil)
-            .accessibilityElement()
-            .accessibilityLabel(Text(label))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHidden(onTap == nil)
+        ExpressiveScrim(label, opacity: position.openness(width: width), color: color, action: onTap)
     }
 }
 
@@ -161,6 +150,8 @@ struct ExpressivePanelOffset: ViewModifier {
 /// A panel's shape and shadow, and the clip its content gets. A spring that carries the panel too far
 /// leaves a gap at the side of the screen, and the surface is made longer to fill it.
 struct ExpressivePanelContainer: ViewModifier {
+    @Environment(\.expressiveColors) private var colors
+    @Environment(\.expressiveTonalElevation) private var tonalElevation
     @ObservedObject var position: ExpressiveDraggedPosition
     let edge: HorizontalEdge
     let shape: ExpressiveCornerShape
@@ -171,7 +162,7 @@ struct ExpressivePanelContainer: ViewModifier {
         let shape = ExpressivePanelShape(shape: shape, extra: position.overflow, edge: edge)
         content
             .clipShape(shape)
-            .background(shape.fill(color).expressiveElevation(elevation))
+            .background(shape.fill(colors.tinted(color, at: tonalElevation)).expressiveElevation(elevation))
     }
 }
 

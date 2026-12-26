@@ -74,6 +74,8 @@ ContentView()
 | Toggle button | `.toggleStyle(.expressiveButton)` | [Docs/ToggleButton.md](Docs/ToggleButton.md) |
 | Icon button | `.buttonStyle(.expressiveIcon)` | [Docs/IconButton.md](Docs/IconButton.md) |
 | Icon toggle button | `.toggleStyle(.expressiveIcon)` | [Docs/IconButton.md](Docs/IconButton.md#icon-toggle-buttons) |
+| Surface | `ExpressiveSurface` | [Docs/Surface.md](Docs/Surface.md) |
+| Scrim | `ExpressiveScrim` | [Docs/Scrim.md](Docs/Scrim.md) |
 | Card | `ExpressiveCard` | [Docs/Card.md](Docs/Card.md) |
 | Lists | `ExpressiveListItem`, `ExpressiveSegmentedList`, `ExpressiveExpandableListItem` | [Docs/ListItem.md](Docs/ListItem.md) |
 | Swipe to dismiss | `ExpressiveSwipeToDismissBox` | [Docs/SwipeToDismiss.md](Docs/SwipeToDismiss.md) |

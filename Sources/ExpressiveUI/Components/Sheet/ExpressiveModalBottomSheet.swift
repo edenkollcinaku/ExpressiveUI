@@ -119,11 +119,11 @@ private struct ExpressiveModalSheetLayer<Sheet: View>: View {
 
     var body: some View {
         ZStack {
-            ExpressiveScrim(isVisible: state.targetValue != .hidden, color: scrimColor, label: scrimLabel) {
-                if dismissesOnScrimTap, state.enabledValues.contains(.hidden) { Task { await state.hide() } }
-            }
+            ExpressiveScrim(
+                scrimLabel, isVisible: state.targetValue != .hidden, color: scrimColor,
+                action: dismissesOnScrimTap && state.enabledValues.contains(.hidden) ? { Task { await state.hide() } } : nil
+            )
             sheet
-                .accessibilitySortPriority(1)
         }
         .onAppear {
             // However it came to be off the screen: thrown there, told to, or caught on its way in
@@ -136,30 +136,5 @@ private struct ExpressiveModalSheetLayer<Sheet: View>: View {
             isOnScreen ? state.arrive() : state.leave()
         }
         .onDisappear { state.reset() }
-    }
-}
-
-/// The dimmed page behind something modal. Compose's `Scrim`.
-struct ExpressiveScrim: View {
-    @Environment(\.expressiveColors) private var colors
-    @Environment(\.expressiveMotion) private var motion
-    let isVisible: Bool
-    var color: Color?
-    let label: LocalizedStringKey
-    let onTap: () -> Void
-
-    var body: some View {
-        // `ScrimTokens.ContainerOpacity`.
-        (color ?? colors.scrim.opacity(0.32))
-            .opacity(isVisible ? 1 : 0)
-            .animation(motion.defaultEffects, value: isVisible)
-            .ignoresSafeArea()
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onTap)
-            .allowsHitTesting(isVisible)
-            .accessibilityElement()
-            .accessibilityLabel(Text(label))
-            .accessibilityAddTraits(.isButton)
-            .expressiveAccessibilityHidden(!isVisible)
     }
 }

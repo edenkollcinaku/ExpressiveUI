@@ -176,13 +176,10 @@ struct ExpressiveDialogScrim: View {
     var onTap: () -> Void = {}
 
     var body: some View {
-        colors.scrim
-            .opacity(isVisible ? ExpressiveDialogMotion.scrimOpacity : 0)
-            .animation(isVisible ? ExpressiveDialogMotion.scrimEnter : ExpressiveDialogMotion.scrimExit, value: isVisible)
-            .ignoresSafeArea()
-            .contentShape(Rectangle())
-            .onTapGesture { if isVisible { onTap() } }
-            .accessibilityHidden(true)
+        ExpressiveScrim(
+            opacity: isVisible ? 1 : 0, color: colors.scrim.opacity(ExpressiveDialogMotion.scrimOpacity), action: onTap
+        )
+        .animation(isVisible ? ExpressiveDialogMotion.scrimEnter : ExpressiveDialogMotion.scrimExit, value: isVisible)
     }
 }
 

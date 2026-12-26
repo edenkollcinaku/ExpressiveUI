@@ -252,16 +252,7 @@ private struct ExpressiveModalRailLayer<Header: View, Content: View>: View {
     private func collapse() { Task { await state.collapse() } }
 
     private func scrim(isVisible: Bool, onTap: @escaping () -> Void) -> some View {
-        (colors.modalScrim ?? theme.scrim.opacity(0.32))
-            .ignoresSafeArea()
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onTap)
-            .opacity(isVisible ? 1 : 0)
-            .animation(motion.defaultEffects, value: isVisible)
-            .accessibilityElement()
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(Text(labels.scrim))
-            .accessibilityAction { onTap() }
+        ExpressiveScrim(labels.scrim, isVisible: isVisible, color: colors.modalScrim, action: onTap)
     }
 
     private func rail(isExpanded: Bool, itemsAreExpanded: Bool) -> some View {
