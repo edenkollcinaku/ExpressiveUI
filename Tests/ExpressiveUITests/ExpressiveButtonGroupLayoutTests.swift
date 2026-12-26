@@ -65,6 +65,18 @@ final class ExpressiveButtonGroupLayoutTests: XCTestCase {
         XCTAssertEqual(metrics.width, 48)
     }
 
+    /// Whether a button fits is asked without the gap after it, so there may be room for the buttons and the
+    /// indicator but not for what is between them. The indicator pays, and the row ends where it should.
+    func testAGroupIsNeverWiderThanItsRoom() {
+        for available in stride(from: CGFloat(0), through: 720, by: 1) {
+            let metrics = group(Array(repeating: 60, count: 10), in: available)
+            XCTAssertLessThanOrEqual(metrics.width, available, "in \(available)")
+        }
+        XCTAssertEqual(group(Array(repeating: 60, count: 10), in: 397).indicator, 397 - 5 * 72)
+        XCTAssertEqual(group(Array(repeating: 60, count: 10), in: 408).indicator, 48)
+        XCTAssertEqual(group([100, 100], spacing: 60, in: 170).indicator, 10)
+    }
+
     func testNoButtonsAndOneButton() {
         XCTAssertEqual(group([], in: 370).width, 0)
         XCTAssertNil(group([], in: 0).indicator)

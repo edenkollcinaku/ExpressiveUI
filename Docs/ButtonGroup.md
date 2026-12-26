@@ -80,6 +80,9 @@ ExpressiveButtonGroup(items: items) { isExpanded in
 }
 ```
 
+Where there is room for that button but not for all of the gap before it, an icon button gives up the rest,
+as in Compose. So the group is never wider than the room it is given.
+
 ## Connected
 
 ![Connected groups with one and with several segments selected, enabled and disabled, in light and dark](Images/connected-button-group-overview.png)
@@ -104,8 +107,17 @@ ExpressiveConnectedButtonGroup(selection: $formats, variant: .tonal, options: [
 ```
 
 `selectedSystemImage` is for an icon that is filled while its segment is selected. With
-`showsLabel: false` only the icon is drawn, and the label is still read out. The variants and the colours
+`showsLabel: false` only the icon is drawn, and the label is still read out. `labelContent` and
+`iconContent` put a view in their place, as they do in a standard group. The variants and the colours
 are the [toggle button's](ToggleButton.md#variants).
+
+### Sizes
+
+![Connected groups in the five sizes, in light and dark](Images/connected-button-group-sizes.png)
+
+`size:` is the toggle button's: 32, 40, 56, 96 or 136 high, with the padding, the text and the icon that
+go with it. The gap and the inner corners are the same in all of them, since Compose only has tokens for
+the 40.
 
 ### Corners
 
@@ -141,8 +153,8 @@ ones on either side of it give up half each. At the end of the row the one neigh
 Nothing else in the row moves, and neither does the row. `expandedRatio:` changes how much it is, and
 0 turns it off.
 
-A neighbour gives up no more than the padding after its label: 24 in a standard group and 16 in a
-connected one. Labels keep their size and are never squeezed. When a neighbour has no more to give, the
+A neighbour gives up no more than the padding after its label: 24 in a standard group and, at 40 high, 16
+in a connected one. Labels keep their size and are never squeezed. When a neighbour has no more to give, the
 pressed button gains less.
 
 A quick tap still shows. The width goes three quarters of the way before it turns back.
@@ -161,7 +173,7 @@ what they are at rest, also when a press moves from one button to the next. The 
 
 ## Geometry
 
-| Token | Standard | Connected |
+| Token | Standard | Connected, `.small` |
 | --- | --- | --- |
 | `ContainerHeight` | 40 | 40 |
 | `BetweenSpace` | 12 | 2 |
@@ -189,5 +201,7 @@ A button that is in the menu is not read in the row. The button with the dots is
   corners move. `expandedRatio: 0` is the same here.
 - In a column the segments are all as wide as the widest. In the sample each has the width of its label.
 - A button with nothing beside it does not widen. In Compose it does, over the edge of the group.
+- A symbol in a group is 20, the size Material has for an icon in a button of 40. Compose leaves the size
+  to whoever writes the icon, and a plain `Icon` in one of its groups is 24.
 - A label with less room than it needs, in a button with a `weight`, ends in three dots. In Compose it
   is cut off.

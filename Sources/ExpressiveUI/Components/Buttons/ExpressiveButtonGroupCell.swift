@@ -23,8 +23,8 @@ struct ExpressiveButtonGroupCell: Equatable {
     ///
     /// A button in a sheet that this one opens is in the environment of the group as well, and so are two
     /// buttons in one place. The width they are offered is another, and they are as wide as anywhere.
-    func restingWidth(whenGiven width: CGFloat?) -> CGFloat? {
-        width.flatMap { presses.widths.resting(of: index, whenGiven: $0) }
+    func restingWidth(whenGiven width: CGFloat) -> CGFloat? {
+        presses.widths.resting(of: index, whenGiven: width)
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -36,11 +36,23 @@ private struct ExpressiveButtonGroupCellKey: EnvironmentKey {
     static let defaultValue: ExpressiveButtonGroupCell? = nil
 }
 
+private struct ExpressiveIconButtonGivesWayKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     /// Set inside a button group.
     var expressiveButtonGroupCell: ExpressiveButtonGroupCell? {
         get { self[ExpressiveButtonGroupCellKey.self] }
         set { self[ExpressiveButtonGroupCellKey.self] = newValue }
+    }
+
+    /// Whether an icon button is narrower where there is less room than it wants. Every one is in
+    /// Compose, where `Modifier.size` gives in to the constraints. Here it is only a group's overflow
+    /// indicator, which has to make do with what the buttons leave.
+    var expressiveIconButtonGivesWay: Bool {
+        get { self[ExpressiveIconButtonGivesWayKey.self] }
+        set { self[ExpressiveIconButtonGivesWayKey.self] = newValue }
     }
 }
 
@@ -62,9 +74,31 @@ private struct ExpressiveGroupPressReporter: ViewModifier {
     let isPressed: Bool
 
     func body(content: Content) -> some View {
-        content
-            .onChange(of: isPressed) { isPressed in cell.map { $0.presses.set($0.index, isPressed: isPressed) } }
-            .onDisappear { cell.map { $0.presses.set($0.index, isPressed: false) } }
+        content.preference(key: ExpressiveGroupPressKey.self, value: cell != nil && isPressed)
+    }
+}
+
+/// Whether something in an item of a group is held. A preference, because it goes no further than the
+/// screen that the item is on. The environment goes along into a sheet that the item opens, and a button
+/// there would widen the one behind it.
+private struct ExpressiveGroupPressKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+extension View {
+    /// Makes this view one of a group: it is told its place, and the group is told when it is held.
+    func expressiveButtonGroupCell(_ cell: ExpressiveButtonGroupCell) -> some View {
+        environment(\.expressiveButtonGroupCell, cell)
+            .onPreferenceChange(ExpressiveGroupPressKey.self) { [presses = cell.presses, index = cell.index] isPressed in
+                MainActor.assumeIsolated { presses.set(index, isPressed: isPressed) }
+            }
+            // A group inside an item of another one has presses of its own.
+            .transformPreference(ExpressiveGroupPressKey.self) { $0 = false }
+            .onDisappear { cell.presses.set(cell.index, isPressed: false) }
     }
 }
 
@@ -192,28 +226,34 @@ struct ExpressiveButtonGroupCellContent: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let content = subviews.first else { return .zero }
-        var size = content.sizeThatFits(offer(for: proposal))
-        if let width = proposal.width {
-            if cell.restingWidth(whenGiven: width) != nil { size.width = width }
-        } else {
-            // What the group asks before it shares out the room.
-            size.width = max(size.width, cell.minimumWidth)
-        }
-        return size
+        // What the group asks before it shares out the room.
+        guard let width = proposal.width else { return natural(content) }
+        guard let resting = restingWidth(of: content, whenGiven: width) else { return content.sizeThatFits(proposal) }
+        let size = content.sizeThatFits(ProposedViewSize(width: resting, height: nil))
+        return CGSize(width: width, height: size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let content = subviews.first else { return }
-        let offer = offer(for: proposal)
+        let resting = proposal.width.flatMap { restingWidth(of: content, whenGiven: $0) }
+        let offer = resting.map { ProposedViewSize(width: $0, height: nil) } ?? proposal
         let size = content.sizeThatFits(offer)
         let spare = bounds.width - size.width
         let x = bounds.minX + (isCentred ? spare : max(spare, 0)) / 2
         content.place(at: CGPoint(x: x, y: bounds.midY - size.height / 2), proposal: offer)
     }
 
-    private func offer(for proposal: ProposedViewSize) -> ProposedViewSize {
-        guard let resting = cell.restingWidth(whenGiven: proposal.width) else { return proposal }
-        return ProposedViewSize(width: resting, height: nil)
+    /// As wide as the button is by itself, and no less than the group reserves for it.
+    private func natural(_ content: LayoutSubview) -> CGSize {
+        let size = content.sizeThatFits(.unspecified)
+        return CGSize(width: max(size.width, cell.minimumWidth), height: size.height)
+    }
+
+    /// SwiftUI goes on to place a button in the width that it asks for, while the group is still asking and
+    /// has nothing written down, and does not ask again. So that width is the button's own at any time.
+    private func restingWidth(of content: LayoutSubview, whenGiven width: CGFloat) -> CGFloat? {
+        if let resting = cell.restingWidth(whenGiven: width) { return resting }
+        return abs(natural(content).width - width) < 0.01 ? width : nil
     }
 }
 

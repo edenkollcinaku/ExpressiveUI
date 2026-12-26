@@ -92,6 +92,7 @@ public struct ExpressiveConnectedButtonGroup<Value: Hashable>: View {
 
     private let arrangement: ExpressiveConnectedButtonGroupArrangement
     private let variant: ExpressiveToggleButtonStyle.Variant
+    private let size: ExpressiveToggleButtonStyle.Size
     private let colors: ExpressiveToggleButtonColors
     private let expandedRatio: CGFloat
     private let options: [ExpressiveConnectedButtonGroupOption<Value>]
@@ -102,6 +103,8 @@ public struct ExpressiveConnectedButtonGroup<Value: Hashable>: View {
     /// - Parameters:
     ///   - arrangement: How the segments share the space.
     ///   - variant: How much weight the segments carry.
+    ///   - size: Their height, and everything that goes with it but the inner corners, which Compose has
+    ///     one set of.
     ///   - colors: Replaces some or all of the variant's colours.
     ///   - expandedRatio: How much of its own width a segment gains while it is pressed, in a row of
     ///     equal parts. 0 for a row that stands still, as Google's samples have it.
@@ -109,6 +112,7 @@ public struct ExpressiveConnectedButtonGroup<Value: Hashable>: View {
         selection: Binding<Value>,
         arrangement: ExpressiveConnectedButtonGroupArrangement = .equalWidths,
         variant: ExpressiveToggleButtonStyle.Variant = .filled,
+        size: ExpressiveToggleButtonStyle.Size = .small,
         colors: ExpressiveToggleButtonColors = ExpressiveToggleButtonColors(),
         expandedRatio: CGFloat = 0.15,
         options: [ExpressiveConnectedButtonGroupOption<Value>]
@@ -116,6 +120,7 @@ public struct ExpressiveConnectedButtonGroup<Value: Hashable>: View {
         self.selection = .single(selection)
         self.arrangement = arrangement
         self.variant = variant
+        self.size = size
         self.colors = colors
         self.expandedRatio = expandedRatio
         self.options = options
@@ -126,6 +131,7 @@ public struct ExpressiveConnectedButtonGroup<Value: Hashable>: View {
         selection: Binding<Set<Value>>,
         arrangement: ExpressiveConnectedButtonGroupArrangement = .equalWidths,
         variant: ExpressiveToggleButtonStyle.Variant = .filled,
+        size: ExpressiveToggleButtonStyle.Size = .small,
         colors: ExpressiveToggleButtonColors = ExpressiveToggleButtonColors(),
         expandedRatio: CGFloat = 0.15,
         options: [ExpressiveConnectedButtonGroupOption<Value>]
@@ -133,6 +139,7 @@ public struct ExpressiveConnectedButtonGroup<Value: Hashable>: View {
         self.selection = .multiple(selection)
         self.arrangement = arrangement
         self.variant = variant
+        self.size = size
         self.colors = colors
         self.expandedRatio = expandedRatio
         self.options = options
@@ -155,7 +162,7 @@ public struct ExpressiveConnectedButtonGroup<Value: Hashable>: View {
                         // here than in a standard group.
                         .layoutValue(
                             key: ExpressiveButtonGroupCell.Traits.self,
-                            value: .init(weight: 1, limit: ExpressiveButtonStyle.Size.small.contentPadding.trailing)
+                            value: .init(weight: 1, limit: size.contentPadding.trailing)
                         )
                 }
                 // The row's overflow indicator. Segments that share the width always fit, and a control
@@ -185,8 +192,7 @@ public struct ExpressiveConnectedButtonGroup<Value: Hashable>: View {
     /// A segment that is as wide as the group says.
     private func cell(_ option: ExpressiveConnectedButtonGroupOption<Value>, at index: Int) -> some View {
         segment(option, at: index)
-            .environment(
-                \.expressiveButtonGroupCell,
+            .expressiveButtonGroupCell(
                 ExpressiveButtonGroupCell(presses: presses, index: index, minimumWidth: minimumInteractiveSize)
             )
     }
@@ -197,9 +203,10 @@ public struct ExpressiveConnectedButtonGroup<Value: Hashable>: View {
             label: option.label,
             systemImage: isSelected ? option.selectedSystemImage ?? option.systemImage : option.systemImage,
             slots: option.slots,
-            showsLabel: option.showsLabel
+            showsLabel: option.showsLabel,
+            iconSize: size.iconSize
         )
-        let style = ExpressiveToggleButtonStyle(variant, shape: shape(at: index), colors: colors)
+        let style = ExpressiveToggleButtonStyle(variant, size: size, shape: shape(at: index), colors: colors)
         return ExpressiveGroupChoice(selection: selection, value: option.value) {
             label
         } draw: { label, isPressed in
@@ -211,7 +218,7 @@ public struct ExpressiveConnectedButtonGroup<Value: Hashable>: View {
 
     private func shape(at index: Int) -> ExpressiveButtonShape {
         let (first, last) = (index == 0, index == options.count - 1)
-        let limit = ExpressiveButtonStyle.Size.small.roundCornerLimit
+        let limit = size.roundCornerLimit
         if first && last { return .connected(maximumRadius: limit) }
         if arrangement == .vertical {
             // `VerticalButtonGroupSample`, which is all there is to go by: every corner is 8 while a

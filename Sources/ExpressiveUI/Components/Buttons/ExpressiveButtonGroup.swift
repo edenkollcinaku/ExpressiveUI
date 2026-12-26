@@ -207,8 +207,7 @@ public struct ExpressiveButtonGroup: View {
         ) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 cell(item)
-                    .environment(
-                        \.expressiveButtonGroupCell,
+                    .expressiveButtonGroupCell(
                         ExpressiveButtonGroupCell(presses: presses, index: index, minimumWidth: minimumInteractiveSize)
                     )
                     .disabled(!item.isEnabled || hidden.contains(index))
@@ -266,6 +265,7 @@ public struct ExpressiveButtonGroup: View {
                 .expressiveTooltip(overflowLabel)
             }
         }
+        .environment(\.expressiveIconButtonGivesWay, true)
     }
 
     private var menuItems: [ExpressiveMenuItem] {

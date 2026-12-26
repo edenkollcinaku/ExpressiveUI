@@ -76,7 +76,23 @@ final class ExpressiveButtonGroupTests: XCTestCase {
         XCTAssertEqual(cell.restingWidth(whenGiven: 100), 100)
         XCTAssertNil(cell.restingWidth(whenGiven: 115), "that is the button beside it")
         XCTAssertNil(cell.restingWidth(whenGiven: 370))
-        XCTAssertNil(cell.restingWidth(whenGiven: nil))
+    }
+
+    /// iOS places a button in the 48 that it asks for while the group is still asking. It has to fill them
+    /// then too, since it is not asked again.
+    func testAButtonFillsWhatItAsksForBeforeTheGroupHasSaidAnything() {
+        func width(offered: CGFloat) -> CGFloat {
+            let cell = ExpressiveButtonGroupCell(
+                presses: ExpressiveButtonGroupPresses(), index: 0, minimumWidth: 48
+            )
+            return layOut(in: CGSize(width: 200, height: 100)) { log in
+                ExpressiveButtonGroupCellContent(cell: cell, isCentred: true) { Color.red.frame(width: 40, height: 40) }
+                    .logFrame("button", to: log)
+                    .frame(width: offered)
+            }["button"].width
+        }
+        XCTAssertEqual(width(offered: 48), 48, accuracy: 0.01)
+        XCTAssertEqual(width(offered: 60), 40, accuracy: 0.01, "nobody in the group was given 60")
     }
 
     // MARK: Items
@@ -145,6 +161,27 @@ final class ExpressiveButtonGroupTests: XCTestCase {
         XCTAssertEqual(laidOut(group).height, 5 * 40 + 4 * 2 + 8, accuracy: 0.01)
     }
 
+    /// `ToggleButtonSize`'s heights and paddings, 2 between the segments, and the 48 that two of them share.
+    func testAConnectedGroupInEverySize() {
+        for (size, height, padding, icon) in [
+            (.extraSmall, 32, 12, 20), (.small, 40, 16, 20), (.medium, 56, 24, 24), (.large, 96, 48, 32), (.extraLarge, 136, 64, 40),
+        ] as [(ExpressiveToggleButtonStyle.Size, CGFloat, CGFloat, CGFloat)] {
+            for selection in [0, 1] {
+                func group(_ arrangement: ExpressiveConnectedButtonGroupArrangement) -> some View {
+                    ExpressiveConnectedButtonGroup(
+                        selection: .constant(selection), arrangement: arrangement, size: size,
+                        options: (0..<2).map { .init(value: $0, label: "A", systemImage: "star", showsLabel: false) }
+                    )
+                }
+                XCTAssertEqual(laidOut(group(.equalWidths), offered: .init(width: 400, height: nil)).height, max(height, 48))
+                XCTAssertEqual(laidOut(group(.wrapping)).width, 2 * max(2 * padding + icon, 48) + 2, accuracy: 0.01)
+                XCTAssertEqual(
+                    laidOut(group(.vertical)).height, 2 * height + 2 + max(48 - height, 0), accuracy: 0.01
+                )
+            }
+        }
+    }
+
     // MARK: Corners
 
     private func corners(_ shape: ExpressiveButtonShape, pressed: Bool = false, on: Bool = false) -> [CGFloat] {
@@ -160,6 +197,19 @@ final class ExpressiveButtonGroupTests: XCTestCase {
         XCTAssertEqual(corners(.connectedLeading, pressed: true), [20, 4, 20, 4])
         XCTAssertEqual(corners(.connectedMiddle, on: true), [20, 20, 20, 20])
         XCTAssertEqual(corners(.connectedMiddle, pressed: true, on: true), [4, 4, 4, 4], "a press wins")
+    }
+
+    /// `ButtonGroupDefaults` has one set of inner corners, for whatever size of button they are given to.
+    func testTheInnerCornersAreTheSameInEverySize() {
+        for size in ExpressiveToggleButtonStyle.Size.allCases {
+            func innerCorner(pressed: Bool) -> CGFloat {
+                ExpressiveButtonShape.connectedLeading
+                    .corners(for: size, isPressed: pressed, isOn: false, in: ExpressiveCornerScale())
+                    .radii(in: CGSize(width: 400, height: 136)).topTrailing
+            }
+            XCTAssertEqual(innerCorner(pressed: false), 8)
+            XCTAssertEqual(innerCorner(pressed: true), 4)
+        }
     }
 
     /// `CornerSize(100)` above an 8: the two are scaled down together, 40 and 8 into 40.
@@ -291,6 +341,26 @@ final class ExpressiveButtonGroupTests: XCTestCase {
         XCTAssertEqual(frames["high"].minY, frames["tall"].minY, accuracy: 0.01)
     }
 
+    /// Room for three buttons and an indicator of 40, but for four points of the gap before it. The button
+    /// in the indicator has to be narrower too, or it would hang over the end of the row.
+    func testTheIndicatorGivesWayToTheGapBeforeIt() {
+        let frames = layOut(in: CGSize(width: 400, height: 100), direction: .leftToRight) { log in
+            ExpressiveButtonGroup(items: (0..<6).map { index in
+                .custom(menuItem: .init("A") {}) { Color.red.frame(width: 60, height: 40).logFrame("\(index)", to: log) }
+            }, overflowIndicator: { _ in
+                Button("More", systemImage: "ellipsis") {}
+                    .buttonStyle(.expressiveIcon(.filled)).logFrame("dots", to: log)
+            })
+            .expressiveMinimumInteractiveSize(0)
+            .logFrame("group", to: log)
+            .frame(width: 252)
+        }
+        XCTAssertEqual(frames["group"].width, 252, accuracy: 0.01)
+        XCTAssertEqual(frames["dots"].width, 36, accuracy: 0.01)
+        XCTAssertEqual(frames["dots"].minX - frames["2"].maxX, 12, accuracy: 0.01)
+        XCTAssertEqual(frames["dots"].maxX, frames["group"].maxX, accuracy: 0.01)
+    }
+
     /// Its buttons would be as wide as the dialog, and widen the one that opened it.
     func testADialogFromAButtonIsNotInTheGroup() {
         let log = FrameLog()
@@ -340,6 +410,88 @@ final class ExpressiveButtonGroupTests: XCTestCase {
         settle(0.5)
         XCTAssertGreaterThan(log["ok"].width, 0, "the sheet is not there")
         XCTAssertLessThan(log["ok"].width, 100)
+    }
+
+    /// A view that is held after a moment, in an item of a group or in what that opens. Compose's
+    /// `Modifier.animateWidth`.
+    private struct Held: View {
+        enum Place { case item, sheet, group }
+
+        let place: Place
+        let log: FrameLog
+        @State private var isPressed = false
+
+        var body: some View {
+            ExpressiveButtonGroup(items: [
+                .custom(menuItem: .init("A") {}) { item.logFrame("held", to: log) },
+                .custom(menuItem: .init("B") {}) { block.logFrame("beside", to: log) }
+            ])
+            .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { isPressed = true } }
+        }
+
+        private var block: some View { Color.red.frame(minWidth: 0, idealWidth: 100, maxWidth: .infinity).frame(height: 40) }
+
+        @ViewBuilder
+        private var item: some View {
+            let button = block.expressiveAnimatesWidth(isPressed: isPressed)
+            switch place {
+            case .item: button
+            case .sheet: block.sheet(isPresented: .constant(true)) { button.logFrame("in the sheet", to: log) }
+            case .group:
+                block.background { ExpressiveButtonGroup(items: [.custom(menuItem: .init("C") {}) { button }]) }
+            }
+        }
+    }
+
+    private func widths(holding place: Held.Place) -> FrameLog {
+        let log = FrameLog()
+        let window = offscreenWindow(Held(place: place, log: log), size: CGSize(width: 400, height: 400))
+        defer {
+            window.sheets.forEach(window.endSheet)
+            window.close()
+        }
+        settle(0.9)
+        return log
+    }
+
+    /// Held, it takes 15 of the 100 beside it. Nothing that is not in the row does.
+    func testOnlyAnItemWidensItself() {
+        let item = widths(holding: .item)
+        XCTAssertEqual(item["held"].width, 115, accuracy: 0.5)
+        XCTAssertEqual(item["beside"].width, 85, accuracy: 0.5)
+        let sheet = widths(holding: .sheet)
+        XCTAssertGreaterThan(sheet["in the sheet"].width, 0, "the sheet is not there")
+        XCTAssertEqual(sheet["held"].width, 100, accuracy: 0.01, "behind a sheet")
+        XCTAssertEqual(widths(holding: .group)["held"].width, 100, accuracy: 0.01, "around another group")
+    }
+
+    /// A button that goes away while it is held is not held any more.
+    func testAButtonThatGoesAwayLetsGo() {
+        struct Going: View {
+            let log: FrameLog
+            @State private var isThere = true
+
+            var body: some View {
+                ExpressiveButtonGroup(items: [
+                    .custom(menuItem: .init("A") {}) {
+                        ZStack {
+                            Color.red.frame(minWidth: 0, idealWidth: 100, maxWidth: .infinity).frame(height: 40)
+                            if isThere { Color.blue.frame(width: 1, height: 1).expressiveAnimatesWidth(isPressed: true) }
+                        }
+                        .logFrame("held", to: log)
+                    },
+                    .custom(menuItem: .init("B") {}) { Color.red.frame(minWidth: 0, idealWidth: 100, maxWidth: 200) }
+                ])
+                .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { isThere = false } }
+            }
+        }
+        let log = FrameLog()
+        let window = offscreenWindow(Going(log: log), size: CGSize(width: 400, height: 100))
+        defer { window.close() }
+        settle(0.55)
+        XCTAssertEqual(log["held"].width, 115, accuracy: 1)
+        settle(0.8)
+        XCTAssertEqual(log["held"].width, 100, accuracy: 0.5)
     }
 
     /// Each is as wide as its label, and not half of the item.

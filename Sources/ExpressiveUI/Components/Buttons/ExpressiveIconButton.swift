@@ -233,6 +233,7 @@ public extension ToggleStyle where Self == ExpressiveIconToggleButtonStyle {
 /// size, here as on Android.
 struct ExpressiveIconButtonLabel<Content: View>: View {
     @Environment(\.expressiveButtonGroupCell) private var cell
+    @Environment(\.expressiveIconButtonGivesWay) private var givesWay
 
     let size: ExpressiveButtonStyle.Size
     let width: ExpressiveIconButtonStyle.Width
@@ -247,9 +248,11 @@ struct ExpressiveIconButtonLabel<Content: View>: View {
     }
 
     private var icon: some View {
-        content
+        let width = size.iconButtonWidth(width)
+        return content
             .labelStyle(.iconOnly)
             .expressiveIconSize(size.iconButtonIconSize)
-            .frame(width: size.iconButtonWidth(width), height: size.height)
+            .frame(minWidth: givesWay ? 0 : width, idealWidth: width, maxWidth: width)
+            .frame(height: size.height)
     }
 }

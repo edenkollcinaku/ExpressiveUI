@@ -40,7 +40,8 @@ struct ExpressiveButtonGroupMetrics: Equatable {
     /// How many there are in all. The rest are in the menu.
     var count: Int
     var spacing: CGFloat
-    /// The overflow indicator's, if something did not fit.
+    /// The overflow indicator's, if something did not fit. It is narrower than it would like to be when the
+    /// gap before it has taken some of its room.
     var indicator: CGFloat?
 
     /// The width of the whole group.
@@ -107,7 +108,9 @@ struct ExpressiveButtonGroupMetrics: Equatable {
             room -= width + spacing
         }
         widths = shown
-        self.indicator = indicator
+        // The gap before the indicator was not asked about, and it can leave the indicator that much less.
+        // `overflowMeasurables` are measured in what remains.
+        self.indicator = min(indicator, max(room + indicator, 0))
     }
 
     /// The widths while buttons are pressed.
