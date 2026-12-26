@@ -45,7 +45,7 @@ Derived from androidx.compose.material3 (AlertDialog, AppBar, AppBarColumn, AppB
 AppBarRow, Badge, BottomSheet, BottomSheetScaffold, ButtonGroup, Card, Checkbox, Chip,
 FloatingActionButton, FloatingActionButtonMenu, FloatingToolbar, HorizontalCenterOptically,
 ListItem, ListItemDefaults, Menu, NavigationBar, NavigationItem, NavigationRail,
-OutlinedTextField, RadioButton, Scaffold, ScrollField, Scrollbar, SheetDefaults,
+OutlinedTextField, RadioButton, Scaffold, ScrollField, Scrollbar, SearchBar, SheetDefaults,
 ShortNavigationBar, Slider, Snackbar, SnackbarHost, SwipeToDismissBox, Switch, Tab, TabRow,
 TextFieldDefaults, TimePicker, TimePickerDialog, Tooltip, WideNavigationRail,
 WideNavigationRailState, internal.BasicTooltip, internal.CircularWavyProgressModifiers,
@@ -81,6 +81,8 @@ internal.TextFieldImpl, pulltorefresh):
     Sources/ExpressiveUI/Components/Scaffold/ExpressiveScaffold.swift
     Sources/ExpressiveUI/Components/ScrollField/ExpressiveScrollField.swift
     Sources/ExpressiveUI/Components/Scrollbar/ExpressiveScrollbar.swift
+    Sources/ExpressiveUI/Components/Search/ExpressiveSearchAppBarScroll.swift
+    Sources/ExpressiveUI/Components/Search/ExpressiveSearchGeometry.swift
     Sources/ExpressiveUI/Components/Selection/ExpressiveCheckbox.swift
     Sources/ExpressiveUI/Components/Selection/ExpressiveRadioButton.swift
     Sources/ExpressiveUI/Components/Sheet/ExpressiveSheetGeometry.swift

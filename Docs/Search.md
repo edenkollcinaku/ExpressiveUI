@@ -1,151 +1,207 @@
 # Search
 
-A capsule that takes a query, and the search view it expands into.
+Material 3's search bar, the view of suggestions or results that it opens, and the app bar it stands
+in at the top of a page.
 
-![A search bar, empty, with a query, and disabled, light and dark](Images/search-overview.png)
+![A search bar, empty, with a query, and disabled, in light and dark](Images/search-overview.png)
 
 ```swift
 @State private var query = ""
-@State private var searching = false
+@State private var isSearching = false
 
-ExpressiveSearchBar(text: $query, isExpanded: $searching, placeholder: "Search songs") {
+ExpressiveSearchBar(
+    text: $query, isExpanded: $isSearching, placeholder: "Search songs", onSubmit: search
+) {
     ForEach(suggestions(for: query), id: \.self) { suggestion in
         Button(suggestion) {
             query = suggestion
-            searching = false
+            isSearching = false
         }
     }
 }
 ```
 
-Collapsed it is a 56pt capsule with a magnifying glass, and it does not take the keyboard: a tap
-expands it, which is Compose's collapsed input field being `readOnly`. Expanded it takes focus, its
-leading icon becomes a back arrow, and the `results` builder is what fills the search view.
+Closed, it is a bar with a magnifying glass, and a tap anywhere on it opens the view. That takes the
+keyboard, the magnifying glass becomes a back arrow, and `results` is shown under the field.
 
-The bar reports a query rather than owning one. `onSubmit` is the search itself — it fires on return
-and the bar collapses, so the results of the query the user actually ran belong to the page, and the
-search view is only the thing that collected it. That is the split the spec draws between a search
-bar and a search view, and it is why this is not a `.searchable` replacement that owns a list.
-
-## Placing it
-
-Give it to the screen as a top inset, so the page scrolls under it:
-
-```swift
-content
-    .safeAreaInset(edge: .top) {
-        ExpressiveSearchBar(text: $query, isExpanded: $searching) { ... }
-            .padding(.horizontal, 16)
-    }
-```
-
-The bar fills the width it is given. Material asks for 16pt of margin either side of it on a phone.
+The view is where a query is made. What the query finds belongs to the page: `onSubmit` is called on
+return, and the view closes.
 
 ## Where the results go
 
-`presentation` is the choice the spec gives two components for:
+![Docked, docked with a gap, full screen, and full screen contained](Images/search-presentations.png)
 
-| | |
+| `presentation` | |
 | --- | --- |
-| `.fullScreen` | The default, and Material's phone behaviour. The search view takes the screen: the input field moves to the top, the results fill everything under it. Compose's `ExpandedFullScreenSearchBar`. |
-| `.docked` | The results drop below the input field, inside the bar's own surface, which grows to hold them. Compose's `ExpandedDockedSearchBar` — for a tablet or a desktop window, where a search view across the whole screen is far more room than a list of suggestions needs. |
+| `.fullScreen` | The bar grows until it is the whole window, with the results under a line. `ExpandedFullScreenSearchBar`, for a phone, and what you get unless you say otherwise. |
+| `.fullScreenContained` | The whole window as well, but the field keeps the shape and the place of the bar, on a view that fades in behind it. `ExpandedFullScreenContainedSearchBar`, and the one Expressive goes with an app bar. |
+| `.docked` | The results open under the field, on one surface with it and as wide as the bar. `ExpandedDockedSearchBar`, for a tablet or a desktop window. |
+| `.dockedWithGap` | The bar stays as it is and the results drop from under it, with a scrim over the page. `ExpandedDockedSearchBarWithGap`. |
 
-A docked bar grows in place, so it wants to be in an overlay or an inset rather than in the middle
-of a column it would push around.
+All four are drawn over the window, so nothing on the page moves, wherever in it the bar is.
 
-`.fullScreen` is presented by the platform — a cover on iOS, a sheet on macOS, which has no cover —
-rather than reimplemented, and the arrival is the platform's alone. Nothing here animates on top of
-it: an animation spent on that surface reaches the update that first gives it and its results a
-size, and a layout animated up from nothing is the contents flying in from a corner. What a cover
-cannot be told on iOS 16 is how *it* should arrive either, so the surface slides up from the bottom
-rather than growing out of the bar.
+Docked results are as tall as they are, but with the field no less than 240 and no more than two thirds
+of the window, or half of it with a gap. They scroll if there is more. `tableHeight` gives them a height
+instead.
 
-The docked table is the one this view animates itself, because its growth is a change to a surface
-that is already on screen: it opens on the spatial spring.
+A docked view opens downwards and stops at the end of the window, or at the keyboard. For a bar low on
+the page take one of the full-screen two.
 
-## The table's height
+In all four `results` stand in a scroll view already. A long list goes into a `LazyVStack`, not a `List`.
 
-Compose caps the docked table at two thirds of the window and floors it at 240dp. A SwiftUI view
-cannot ask how tall the window is without a `GeometryReader` wrapped around the call site, so the
-table is given a definite height instead, `tableHeight`, defaulting to that floor. The results are
-scrolled inside it.
+The back arrow closes the view, and so do Escape and, where the results are docked, a tap outside.
+The scrim closes on a tap. Without one the view closes as soon as a finger comes down.
+
+A bar that is disabled while its view is open takes no typing and its results cannot be pressed, but the
+view can still be closed.
+
+## In an app bar
+
+![An app bar with a search bar, at the top of a page and with the page under it](Images/search-app-bar.png)
 
 ```swift
-ExpressiveSearchBar(
-    text: $query,
-    isExpanded: $searching,
-    presentation: .docked,
-    tableHeight: 320
-) { ... }
+ScrollView { … }
+    .expressiveSearchAppBar {
+        ExpressiveSearchAppBar {
+            ExpressiveSearchBar(
+                text: $query, isExpanded: $isSearching, presentation: .fullScreenContained
+            ) { … }
+        } navigationIcon: {
+            Button { openMenu() } label: { Label("Menu", systemImage: "line.3.horizontal") }
+        } actions: {
+            Button { openAccount() } label: { Label("Account", systemImage: "person.crop.circle") }
+        }
+    }
 ```
 
-## Without a search view
+This is `AppBarWithSearch` with its `enterAlwaysSearchBarScrollBehavior`. The bar goes off the top with
+the content and comes back as soon as the content is scrolled down again, from anywhere. Let go of half
+way, it goes to the nearer end. It can be dragged by itself too, and `scrollsAway: false` keeps it
+where it is.
 
-Leave the `results` builder out and the bar is a plain docked search field: it takes the keyboard
-where it stands, never expands, and needs no `isExpanded` to bind. That is the right shape for a
-screen that filters a list it is already showing.
+The search bar is as wide as it needs, from 360 to 720, in the middle of the room the icons leave. On a
+phone that is all of it.
+
+The app bar does not paint the status bar, on Android either, so the content is seen under the clock
+once it has scrolled.
+
+## Without a view
+
+Leave out `isExpanded` and `results` and it is a field that is typed in where it stands, for a page that
+filters a list it is already showing:
 
 ```swift
 ExpressiveSearchBar(text: $filter, placeholder: "Search songs")
 ```
 
-## The trailing slot
-
-A clear button arrives on its own as soon as there is a query, and clearing keeps the keyboard —
-the point of it is the next query. Anything passed as `trailing` is drawn after it, which is where
-Material puts an avatar or a voice-search button.
+## The slots
 
 ```swift
-ExpressiveSearchBar(text: $query, isExpanded: $searching, placeholder: "Search songs") {
-    Button { startDictation() } label: { Image(systemName: "mic") }
-} results: {
-    ...
-}
+ExpressiveSearchBar(text: $query, isExpanded: $isSearching, placeholder: "Search songs") {
+    Button { startDictation() } label: { Label("Dictate", systemImage: "mic.fill") }
+} results: { … }
 ```
+
+A button in the trailing slot is an icon button. A clear button stands before it while there is text in
+the field, and clearing leaves the keyboard up. Compose has neither the clear button nor a view that
+closes on return, and leaves both to you: `showsClearButton: false` and `collapsesOnSubmit: false` do
+the same here.
+
+Another initialiser takes everything `InputField` does. It has a prefix and a suffix, line limits, a text
+style, shapes, and a leading icon that is told whether the view is open:
+
+```swift
+ExpressiveSearchBar(
+    text: $query, isExpanded: $isSearching, placeholder: Text(verbatim: library.searchPrompt)
+) { isExpanded in
+    if isExpanded {
+        Button { isSearching = false } label: { Label("Close", systemImage: "chevron.backward") }
+    } else {
+        Image("logo").resizable().frame(width: 24, height: 24)
+    }
+} results: { … }
+```
+
+Keyboards are SwiftUI's to set, with `keyboardType(_:)`, `autocorrectionDisabled()` and the rest on the
+outside.
+
+## Opening it yourself
+
+Set `isExpanded`. A bar that is made with it true starts out open, and a change in a transaction that has
+`disablesAnimations` is not animated, which is Compose's `snapTo`.
+
+`progress` is told how far open the view is, from 0 to 1, on every frame while it moves. Compose's sample
+takes the icons of the app bar away while the search is open; `isExpanded` is enough for that, and
+`progress` is there for something that has to keep in step.
 
 ## Geometry
 
-| Token | Value |
+| `material3` | Value |
 | --- | --- |
-| `ContainerHeight` | 56 |
-| `ContainerShape` | corner full — a capsule at 56pt |
-| `SearchBarHorizontalPadding` | 16 |
-| `LeadingIconSize`, `TrailingIconSize` | 24 |
-| icon to text | 16 |
-| divider | 1 |
+| `SearchBarDefaults.InputFieldHeight` | 56 |
+| `SearchBarMinWidth` / `SearchBarMaxWidth` | 360 / 720 |
+| `SearchBarDefaults.inputFieldShape` | fully round |
+| `SearchBarDefaults.dockedShape` | `extraLarge`, a corner of 28 |
+| `SearchBarDefaults.dockedDropdownShape` / `dockedDropdownGapSize` | a corner of 12 / 2 |
 | `DockedExpandedTableMinHeight` | 240 |
-| input text, placeholder | `bodyLarge`, 16 |
+| `DockedExpandedTableMaxHeightScreenRatio` | 2/3, and 1/2 with a gap |
+| `SearchBarVerticalPadding` | 8 above and below the field on a full screen, 4 when it is contained |
+| `SearchBarIconOffsetX` | 4. The icon is 16 from the edge and the text 52 |
+| `DividerDefaults.Thickness` | 1 |
+| `AppBarWithSearch` | 64 high, 4 outside the icons and 8 either side of the search bar |
+| Type | `bodyLarge` |
 
-`bodyLarge`'s 0.5 tracking is left at the system's. SwiftUI's `tracking` reaches a `Text` and not the
-text inside a `TextField`, and a placeholder tracked wider than the query that replaces it would
-shift as you typed.
+A bar fills the width it is offered, up to 720. With `fixedSize(horizontal: true, vertical: false)` it is
+360, or as wide as its text.
 
 ## Colour
 
 | Part | Role |
 | --- | --- |
-| Container | `surfaceContainerHigh` |
-| Query | `onSurface` |
-| Placeholder | `onSurfaceVariant` |
-| Leading and trailing icons | `onSurfaceVariant` |
+| Bar, full screen and docked results | `surfaceContainerHigh` |
+| Behind a contained view | `surfaceContainerLow` |
+| Leading icon, query | `onSurface` |
+| Trailing icons, placeholder, prefix and suffix | `onSurfaceVariant` |
 | Caret | `primary` |
-| Divider | `outlineVariant` |
+| Line over the results | `outline` |
+| Scrim | `scrim`, 32% |
+| Disabled icons, query and placeholder | `onSurface`, 38% |
+| App bar, and with the page under it | `surface`, `surfaceContainer` |
+| Bar in an app bar with the page under it | `surfaceContainerHighest`, or no change if the view is contained |
+| Icons of the app bar | `onSurface` in front, `onSurfaceVariant` after |
 
-`surfaceContainerHigh` arrives with this component. It has a baseline value and a default in
-`ExpressiveColors`'s initialiser, so existing call sites keep compiling; pass your own along with
-the rest if your palette supplies one.
+`ExpressiveSearchBarColors` and `ExpressiveSearchAppBarColors` override them. Everything is at elevation 0
+unless you ask for more, as in Compose: the view is told from the page by its colour, its line or its
+scrim, not by a shadow.
 
-`SearchBarDefaults.TonalElevation` is level 0: the bar is not tinted up from the surface, it is
-painted on a container token that is already a step above it. Its shadow is level 0 too while it is
-a bar, and the spec's level 3 once it is a docked search view — a table floating over a page is only
-visibly floating because of the page it does not cover.
+## Motion
 
-Disabled drops the query, the placeholder, and both icons to `onSurface` at 38%, and the bar stops
-expanding.
+| | Opening | Closing |
+| --- | --- | --- |
+| `.fullScreen`, `.docked` | `slowSpatial` | `defaultSpatial` |
+| `.fullScreenContained` | `fastSpatial` | `fastSpatial` |
+| `.dockedWithGap` | `defaultSpatial` | `fastSpatial` |
+
+The surface is laid out anew on every frame between the bar and its place, and the results come up with
+it. In the two views where the bar stays a bar, the results fade in over 100ms, 50ms after it sets out,
+and slide down from behind the bar where there is a gap. The app bar settles, and changes colour, on
+`defaultEffects`.
 
 ## Accessibility
 
-The field carries the search-field trait and takes its spoken label from the placeholder, so
-"Search songs" is what a screen reader announces rather than the query that happens to be in it. The
-back and clear buttons are labelled "Back" and "Clear", looked up in your app's string table like
-every other `LocalizedStringKey` in this library.
+The closed bar is a search field that opens on activation. Once it is open VoiceOver is kept in the view,
+and the field has the keyboard. The placeholder is the field's name, "Suggestions below" is its hint, and
+the two-finger scrub closes the view.
+
+On a keyboard, down or any letter opens a bar that has the focus, from iOS 17 and macOS 14. Escape closes
+it.
+
+Held, the back and clear buttons say what they do in a tooltip. `ExpressiveSearchBarLabels` has those
+words and the ones that are only spoken, for an app that is not in English.
+
+## Not as on Android
+
+- There is no predictive back, because iOS has no gesture that would drive it.
+- The down key opens the view but does not go on into the results. Tab does.
+- A held scrim does not ripple. On Android the whole page darkens under the finger.
+- The results run under the home indicator, and can be scrolled clear of it and of the keyboard.
