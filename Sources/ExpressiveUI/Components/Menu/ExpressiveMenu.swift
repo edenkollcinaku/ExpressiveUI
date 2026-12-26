@@ -20,6 +20,7 @@ import SwiftUI
 /// menu Android apps have had all along, one card with rows from edge to edge, is
 /// ``ExpressiveDropdownMenu``.
 public struct ExpressiveMenu: View {
+    @Environment(\.expressiveMenuWidth) private var fieldWidth
     @State private var submenus = ExpressiveSubmenus()
 
     private let groups: [ExpressiveMenuGroup]
@@ -50,7 +51,7 @@ public struct ExpressiveMenu: View {
     public var body: some View {
         ExpressiveMenuScroll(shadowRoom: 8, onScroll: { submenus.close() }) {
             // `MenuDefaults.GroupSpacing`.
-            ExpressiveMenuColumn(width: width, spacing: 2) {
+            ExpressiveMenuColumn(width: width ?? fieldWidth, spacing: 2) {
                 ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
                     GroupView(
                         group: group, index: index, count: groups.count,

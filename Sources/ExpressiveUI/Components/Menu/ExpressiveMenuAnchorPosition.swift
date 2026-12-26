@@ -128,10 +128,15 @@ extension ExpressiveMenuAnchorPosition {
         let frame = CGRect(origin: CGPoint(x: x, y: y), size: geometry.popup)
         return ExpressivePopupPlacement(
             origin: frame.origin,
-            transformOrigin: UnitPoint(
-                x: Self.pivot(menu: frame.minX...frame.maxX, anchor: geometry.anchor.minX...geometry.anchor.maxX),
-                y: Self.pivot(menu: frame.minY...frame.maxY, anchor: geometry.anchor.minY...geometry.anchor.maxY)
-            )
+            transformOrigin: Self.transformOrigin(menu: frame, anchor: geometry.anchor)
+        )
+    }
+
+    /// `calculateTransformOrigin`.
+    static func transformOrigin(menu: CGRect, anchor: CGRect) -> UnitPoint {
+        UnitPoint(
+            x: pivot(menu: menu.minX...menu.maxX, anchor: anchor.minX...anchor.maxX),
+            y: pivot(menu: menu.minY...menu.maxY, anchor: anchor.minY...anchor.maxY)
         )
     }
 

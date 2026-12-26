@@ -20,6 +20,7 @@ import SwiftUI
 public struct ExpressiveDropdownMenu: View {
     @Environment(\.expressiveColors) private var scheme
     @Environment(\.expressiveCorners) private var corners
+    @Environment(\.expressiveMenuWidth) private var fieldWidth
     @State private var submenus = ExpressiveSubmenus()
 
     /// `DropdownMenuVerticalPadding`. It stays put when the items scroll.
@@ -37,8 +38,8 @@ public struct ExpressiveDropdownMenu: View {
     /// - Parameters:
     ///   - elevation: `MenuTokens.ContainerElevation`, level 2.
     ///   - shape: Nil is `MenuTokens.ContainerShape`, 4 all round.
-    ///   - width: Nil is as wide as the widest item, within limits. A menu that opens from a text field
-    ///     is as wide as the field.
+    ///   - width: Nil is as wide as the widest item, within limits, or as the text field the menu
+    ///     opens from.
     ///   - initialItem: The item to have in view when the menu opens, if there are too many to show
     ///     at once. The one that is chosen, usually.
     public init(
@@ -65,7 +66,7 @@ public struct ExpressiveDropdownMenu: View {
         ExpressiveMenuScroll(
             reserved: verticalPadding * 2, initialItem: initialItem, onScroll: { submenus.close() }
         ) {
-            ExpressiveMenuColumn(width: width) {
+            ExpressiveMenuColumn(width: width ?? fieldWidth) {
                 ExpressiveMenuItems(
                     items: items, palette: colors.onCard(in: scheme), elevation: elevation,
                     drawsActionsAsChips: false, submenus: $submenus

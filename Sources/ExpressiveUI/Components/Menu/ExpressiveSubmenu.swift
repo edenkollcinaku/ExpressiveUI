@@ -9,6 +9,8 @@ import SwiftUI
 struct ExpressiveSubmenus: Equatable {
     /// An item's place in its menu.
     struct ID: Hashable {
+        /// Which menu, where a popup has several in it.
+        var menu: Namespace.ID?
         var group = 0
         var item: Int
     }
@@ -84,6 +86,9 @@ struct ExpressiveSubmenuModifier: ViewModifier {
                 ) {
                     ExpressiveMenu(groups: groups, elevation: elevation, colors: palette)
                         .onHover { submenus.hoverSubmenu(of: id, $0) }
+                        // Those are the menu's this one opens from.
+                        .environment(\.expressiveMenuWidth, nil)
+                        .environment(\.expressiveMenuHighlight, ExpressiveMenuHighlight())
                 }
                 .onChange(of: isMenuVisible) { if !$0 { submenus.close() } }
                 .task(id: submenus.leaving) {

@@ -43,11 +43,11 @@ stands on (androidx.compose.foundation, androidx.compose.animation, android.widg
 
 Derived from androidx.compose.material3 (AlertDialog, AppBar, AppBarColumn, AppBarDsl,
 AppBarRow, Badge, BottomSheet, BottomSheetScaffold, ButtonGroup, Card, Checkbox, Chip,
-FloatingActionButton, FloatingActionButtonMenu, FloatingToolbar, HorizontalCenterOptically,
-ListItem, ListItemDefaults, Menu, NavigationBar, NavigationItem, NavigationRail,
-OutlinedTextField, RadioButton, Scaffold, ScrollField, Scrollbar, SearchBar, SheetDefaults,
-ShortNavigationBar, Slider, Snackbar, SnackbarHost, SwipeToDismissBox, Switch, Tab, TabRow,
-TextFieldDefaults, TimePicker, TimePickerDialog, Tooltip, WideNavigationRail,
+ExposedDropdownMenu, FloatingActionButton, FloatingActionButtonMenu, FloatingToolbar,
+HorizontalCenterOptically, ListItem, ListItemDefaults, Menu, NavigationBar, NavigationItem,
+NavigationRail, OutlinedTextField, RadioButton, Scaffold, ScrollField, Scrollbar, SearchBar,
+SheetDefaults, ShortNavigationBar, Slider, Snackbar, SnackbarHost, SwipeToDismissBox, Switch,
+Tab, TabRow, TextFieldDefaults, TimePicker, TimePickerDialog, Tooltip, WideNavigationRail,
 WideNavigationRailState, internal.BasicTooltip, internal.CircularWavyProgressModifiers,
 internal.Elevation, internal.LinearWavyProgressModifiers, internal.MenuPosition,
 internal.TextFieldImpl, pulltorefresh):
@@ -62,6 +62,7 @@ internal.TextFieldImpl, pulltorefresh):
     Sources/ExpressiveUI/Components/Chip/ExpressiveChipLayout.swift
     Sources/ExpressiveUI/Components/Dialog/ExpressiveAlert.swift
     Sources/ExpressiveUI/Components/Dialog/ExpressiveDialog.swift
+    Sources/ExpressiveUI/Components/Dropdown/ExpressiveDropdownPosition.swift
     Sources/ExpressiveUI/Components/FAB/ExpressiveExtendedFAB.swift
     Sources/ExpressiveUI/Components/FAB/ExpressiveFABMenu.swift
     Sources/ExpressiveUI/Components/FAB/ExpressiveFABVisibility.swift

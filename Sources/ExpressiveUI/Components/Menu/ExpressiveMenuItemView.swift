@@ -27,6 +27,7 @@ struct ExpressiveMenuItemView: View {
     @Environment(\.expressiveCorners) private var corners
     @Environment(\.expressiveMotion) private var motion
     @Environment(\.expressiveMenuDismiss) private var dismiss
+    @Environment(\.expressiveMenuHighlight) private var highlight
     @Environment(\.expressiveRipple) private var ripple
     @Environment(\.isEnabled) private var isParentEnabled
 
@@ -61,6 +62,11 @@ struct ExpressiveMenuItemView: View {
                     item: item, palette: palette, elevation: elevation, id: id, submenus: $submenus
                 )
             )
+            .preference(key: ExpressiveMenuRowsKey.self, value: isEnabled ? [id] : [])
+            .onChange(of: highlight.activations) { _ in
+                if highlight.item == id, isEnabled { activate() }
+            }
+            .id(id)
     }
 
     private var opensSubmenu: Bool {
@@ -122,6 +128,7 @@ struct ExpressiveMenuItemView: View {
         let isInSubmenu = submenus.entered == id
         return view
             .expressiveStateLayer(paint.stateLayer, in: shape, isPressed: isPressed, isEnabled: isEnabled)
+            .environment(\.expressiveShowsFocus, highlight.item == id)
             .overlay {
                 shape.fill(ripple?.color ?? paint.stateLayer)
                     .opacity(isInSubmenu ? ripple?.hovered ?? 0 : 0)
@@ -340,6 +347,8 @@ private struct ExpressiveSubmenuArrow: View {
 /// A run of items: the items themselves, the dividers between them and any view of the caller's.
 /// What both menus are made of.
 struct ExpressiveMenuItems: View {
+    @Namespace private var menu
+
     let items: [ExpressiveMenuItem]
     let palette: ExpressiveMenuColors
     let elevation: ExpressiveElevation
@@ -363,7 +372,7 @@ struct ExpressiveMenuItems: View {
                     look: places.indices[offset].map { .chip(index: $0, count: places.count) } ?? .row,
                     palette: palette,
                     elevation: elevation,
-                    id: ExpressiveSubmenus.ID(group: group, item: offset),
+                    id: ExpressiveSubmenus.ID(menu: menu, group: group, item: offset),
                     submenus: $submenus
                 )
             }

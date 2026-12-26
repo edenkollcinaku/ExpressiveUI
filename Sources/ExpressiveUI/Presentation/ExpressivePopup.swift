@@ -35,8 +35,9 @@ extension EnvironmentValues {
         set { self[ExpressivePopupTransformOriginKey.self] = newValue }
     }
 
-    /// The height of the window less its bars, for a popup that scrolls when it is taller than that.
-    /// Nil outside a popup. A popup is shown at its ideal size, so it cannot find this out by asking.
+    /// The height a popup should scroll at rather than pass: the window less its bars, unless whoever
+    /// shows it says otherwise. Nil outside a popup. A popup is shown at its ideal size, so it cannot
+    /// find this out by asking.
     var expressivePopupMaxHeight: CGFloat? {
         get { self[ExpressivePopupMaxHeightKey.self] }
         set { self[ExpressivePopupMaxHeightKey.self] = newValue }
@@ -51,11 +52,15 @@ extension View {
     ///
     /// Arriving and leaving is the content's, as for ``expressivePresentation(isPresented:style:exitDuration:onDismissRequest:layer:)``,
     /// with the point to grow from in ``SwiftUI/EnvironmentValues/expressivePopupTransformOrigin``.
+    ///
+    /// `maxHeight` says what ``SwiftUI/EnvironmentValues/expressivePopupMaxHeight`` is, for a popup that
+    /// is not to cover its anchor however long it is. Nil is the window less its bars.
     func expressivePopup<Popup: View>(
         isPresented: Binding<Bool>,
         style: ExpressivePresentationStyle = .modal,
         exitDuration: TimeInterval,
         onOutsidePress: (() -> Void)? = nil,
+        maxHeight: ((ExpressivePopupGeometry) -> CGFloat)? = nil,
         placement: @escaping (ExpressivePopupGeometry) -> ExpressivePopupPlacement,
         @ViewBuilder popup: () -> Popup
     ) -> some View {
@@ -64,6 +69,7 @@ extension View {
         ) {
             ExpressivePopupLayer(
                 dismissesOnOutsideTap: style == .modal,
+                maxHeight: maxHeight,
                 placement: placement,
                 popup: popup()
             )
@@ -77,6 +83,7 @@ struct ExpressivePopupLayer<Popup: View>: View {
     @Environment(\.layoutDirection) private var layoutDirection
 
     let dismissesOnOutsideTap: Bool
+    var maxHeight: ((ExpressivePopupGeometry) -> CGFloat)?
     let placement: (ExpressivePopupGeometry) -> ExpressivePopupPlacement
     let popup: Popup
 
@@ -116,7 +123,7 @@ struct ExpressivePopupLayer<Popup: View>: View {
                 ExpressivePopupPosition(origin: placed.origin) {
                     popup
                         .environment(\.expressivePopupTransformOrigin, transformOrigin)
-                        .environment(\.expressivePopupMaxHeight, safe.size.height)
+                        .environment(\.expressivePopupMaxHeight, maxHeight?(geometry) ?? safe.size.height)
                         .fixedSizeWithinWindow(window)
                         .background(
                             GeometryReader { proxy in

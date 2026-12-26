@@ -122,19 +122,39 @@ extension View {
         horizontalMargin: CGFloat = ExpressiveMenuAnchorPosition.horizontalMargin,
         @ViewBuilder menu: () -> Menu
     ) -> some View {
+        expressiveMenuPopup(
+            isPresented: isPresented,
+            style: style,
+            // A submenu's items close the menu it belongs to, not only the submenu.
+            dismiss: style == .modal ? { isPresented.wrappedValue = false } : nil,
+            placement: { anchorPosition.placement(in: $0, offset: offset, horizontalMargin: horizontalMargin) },
+            menu: menu
+        )
+    }
+
+    /// The same, with a place and a height of the caller's own working out.
+    ///
+    /// `dismiss` is what an item that closes its menu does. Nil leaves it to the menu this one is in.
+    func expressiveMenuPopup<Menu: View>(
+        isPresented: Binding<Bool>,
+        style: ExpressivePresentationStyle,
+        dismiss: (() -> Void)?,
+        onOutsidePress: (() -> Void)? = nil,
+        maxHeight: ((ExpressivePopupGeometry) -> CGFloat)? = nil,
+        placement: @escaping (ExpressivePopupGeometry) -> ExpressivePopupPlacement,
+        @ViewBuilder menu: () -> Menu
+    ) -> some View {
         expressivePopup(
             isPresented: isPresented,
             style: style,
             // Compose keeps the popup until both springs have finished. The fade is over by now, and
             // there is nothing to see of the rest.
             exitDuration: 0.2,
-            placement: { anchorPosition.placement(in: $0, offset: offset, horizontalMargin: horizontalMargin) }
+            onOutsidePress: onOutsidePress,
+            maxHeight: maxHeight,
+            placement: placement
         ) {
-            ExpressiveMenuPopup(
-                // A submenu's items close the menu it belongs to, not only the submenu.
-                dismiss: style == .modal ? { isPresented.wrappedValue = false } : nil,
-                menu: menu()
-            )
+            ExpressiveMenuPopup(dismiss: dismiss, menu: menu())
         }
     }
 }

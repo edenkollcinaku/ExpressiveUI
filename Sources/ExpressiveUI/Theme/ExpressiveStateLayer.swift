@@ -229,6 +229,20 @@ extension View {
     }
 }
 
+private struct ExpressiveShowsFocusKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Draws the state layers beneath this view as if they were focused. For something the arrow keys
+    /// have reached while the keyboard itself stays elsewhere: an item of a menu whose text field is
+    /// still being typed in.
+    var expressiveShowsFocus: Bool {
+        get { self[ExpressiveShowsFocusKey.self] }
+        set { self[ExpressiveShowsFocusKey.self] = newValue }
+    }
+}
+
 private struct ExpressiveFocusRingModifier<S: Shape>: ViewModifier {
     @Environment(\.expressiveFocusIndication) private var focusIndication
     @Environment(\.expressiveMotion) private var motion
@@ -252,7 +266,8 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
     @Environment(\.expressiveRipple) private var configuration
     @Environment(\.expressiveFocusIndication) private var focusIndication
     @Environment(\.expressiveMotion) private var motion
-    @Environment(\.isFocused) private var isFocused
+    @Environment(\.isFocused) private var hasFocus
+    @Environment(\.expressiveShowsFocus) private var showsFocus
 
     /// What the component asks for. ``tintColor`` is what it gets.
     let color: Color
@@ -275,6 +290,8 @@ private struct ExpressiveStateLayerModifier<S: Shape>: ViewModifier {
     @State private var earlier = ExpressiveInteractions()
     @State private var touch = ExpressiveTouchPoint()
     @State private var ripples: [ExpressiveRipple] = []
+
+    private var isFocused: Bool { hasFocus || showsFocus }
 
     private var tintColor: Color {
         keepsColor ? color : configuration?.color ?? color

@@ -101,6 +101,8 @@ public struct ExpressiveTextField<
     Label: View, Placeholder: View, LeadingIcon: View, TrailingIcon: View,
     Prefix: View, Suffix: View, SupportingText: View
 >: View {
+    @Environment(\.expressiveDropdownAnchor) private var dropdown
+    @Environment(\.expressiveDropdownIsOpen) private var isDropdownOpen
     @FocusState private var isFocused: Bool
 
     private let text: Binding<String>
@@ -185,7 +187,8 @@ public struct ExpressiveTextField<
         ExpressiveTextFieldDecoration(
             appearance: appearance,
             isEmpty: shownText.isEmpty,
-            isFocused: isFocused,
+            // A field keeps its place while its menu is open.
+            isFocused: isFocused || isDropdownOpen,
             isError: isError,
             errorMessage: errorMessage,
             lineLimits: lineLimits
@@ -240,7 +243,7 @@ public struct ExpressiveTextField<
     @ViewBuilder
     private var input: some View {
         let axis: Axis = lineLimits == .singleLine ? .horizontal : .vertical
-        if isReadOnly {
+        if readsOnly {
             ExpressiveReadOnlyText(text: shownText, isSingleLine: lineLimits == .singleLine)
         } else if let outputTransformation {
             ExpressiveTransformedInput(
@@ -251,9 +254,12 @@ public struct ExpressiveTextField<
         }
     }
 
+    /// The menu of a field that cannot be typed in is all there is to change it with.
+    private var readsOnly: Bool { isReadOnly || dropdown?.isEditable == false }
+
     private func focus() {
         isFocused = true
-        guard isReadOnly else { return }
+        guard readsOnly else { return }
         // Text that is not a field loses the focus again to the keyboard going away, if there was
         // one up, so it is asked for once more when that is over.
         DispatchQueue.main.async { isFocused = true }
@@ -317,6 +323,8 @@ where Label == Text?, Placeholder == Text?, Prefix == Text?, Suffix == Text?, Su
 /// and copied. A platform text field cannot be read-only without being disabled as well, and one
 /// that refuses every change would still bring up a keyboard.
 struct ExpressiveReadOnlyText: View {
+    @Environment(\.expressiveDropdownAnchor) private var dropdown
+
     let text: String
     let isSingleLine: Bool
 
@@ -329,13 +337,45 @@ struct ExpressiveReadOnlyText: View {
         }
         // What scrolls has no baseline of its own, and would be taken for something other than text.
         .alignmentGuide(.firstTextBaseline) { _ in 0 }
-        .textSelection(.enabled)
+        .modifier(Selectable(isSelectable: dropdown == nil))
+        #if os(macOS)
+        // A scroll view there keeps its clicks to itself, and this one is wanted by the menu.
+        .allowsHitTesting(dropdown == nil)
+        #endif
         .modifier(Focusable())
         // One element, as a field is, which the decoration names. Left alone it is a scroll view with
         // nothing in it to read.
         .accessibilityElement(children: .ignore)
-        .accessibilityValue(Text(verbatim: text))
-        .accessibilityAddTraits(.isStaticText)
+        .modifier(Semantics(text: text, dropdown: dropdown))
+    }
+
+    /// The choice in a dropdown is a button. Selecting text would be in the way of pressing it.
+    private struct Selectable: ViewModifier {
+        let isSelectable: Bool
+
+        func body(content: Content) -> some View {
+            if isSelectable { content.textSelection(.enabled) } else { content }
+        }
+    }
+
+    /// `Role.DropdownList` for a field with a menu, which iOS has no trait for: a button that says what
+    /// is chosen and whether it is open.
+    private struct Semantics: ViewModifier {
+        let text: String
+        let dropdown: ExpressiveDropdownAnchor?
+
+        func body(content: Content) -> some View {
+            if let dropdown {
+                content
+                    .accessibilityValue(text.isEmpty ? dropdown.state : Text("\(text), \(dropdown.state)"))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { dropdown.toggle(.field) }
+            } else {
+                content
+                    .accessibilityValue(Text(verbatim: text))
+                    .accessibilityAddTraits(.isStaticText)
+            }
+        }
     }
 
     /// iOS 16 has nothing to focus but fields and buttons. There the text can still be copied.

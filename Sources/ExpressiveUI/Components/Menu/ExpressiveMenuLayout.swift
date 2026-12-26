@@ -4,12 +4,23 @@ private struct ExpressiveMenuMaxHeightKey: EnvironmentKey {
     static let defaultValue: CGFloat? = nil
 }
 
+private struct ExpressiveMenuWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
 extension EnvironmentValues {
     /// The height a menu starts to scroll at. Nil for a menu drawn in a page, which is as tall as it
     /// is and leaves scrolling to the page.
     var expressiveMenuMaxHeight: CGFloat? {
         get { self[ExpressiveMenuMaxHeightKey.self] }
         set { self[ExpressiveMenuMaxHeightKey.self] = newValue }
+    }
+
+    /// The width of a menu that is not given one: that of the text field it opens from, if it opens
+    /// from one.
+    var expressiveMenuWidth: CGFloat? {
+        get { self[ExpressiveMenuWidthKey.self] }
+        set { self[ExpressiveMenuWidthKey.self] = newValue }
     }
 }
 
@@ -108,6 +119,7 @@ struct ExpressiveMenuReveal: Layout {
 /// not, so that a short menu is not made to wait and see whether a touch becomes a scroll.
 struct ExpressiveMenuScroll<Content: View>: View {
     @Environment(\.expressiveMenuMaxHeight) private var maxHeight
+    @Environment(\.expressiveMenuHighlight) private var highlight
 
     /// The part of the menu's height that stays put around the content.
     var reserved: CGFloat = 0
@@ -154,6 +166,11 @@ struct ExpressiveMenuScroll<Content: View>: View {
             .padding(.horizontal, -shadowRoom)
             .onAppear {
                 if let initialItem { proxy.scrollTo(initialItem, anchor: .center) }
+            }
+            .onChange(of: highlight.item) { item in
+                guard let item else { return }
+                // `BringIntoViewSpec`'s own spring, a stiffness of 1500 with no bounce.
+                withAnimation(.spring(response: 0.16, dampingFraction: 1)) { proxy.scrollTo(item) }
             }
         }
     }

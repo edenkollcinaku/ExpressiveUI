@@ -95,6 +95,7 @@ ContentView()
 | Split button | `ExpressiveSplitButton` | [Docs/SplitButton.md](Docs/SplitButton.md) |
 | Menu | `ExpressiveMenu` | [Docs/Menu.md](Docs/Menu.md) |
 | Dropdown menu | `ExpressiveDropdownMenu` | [Docs/DropdownMenu.md](Docs/DropdownMenu.md) |
+| Dropdown field | `ExpressiveDropdownField` | [Docs/DropdownField.md](Docs/DropdownField.md) |
 | Navigation bar | `ExpressiveNavigationBar` | [Docs/NavigationBar.md](Docs/NavigationBar.md) |
 | Short navigation bar | `ExpressiveShortNavigationBar` | [Docs/ShortNavigationBar.md](Docs/ShortNavigationBar.md) |
 | Navigation rail | `ExpressiveNavigationRail`, `ExpressiveWideNavigationRail`, `ExpressiveModalWideNavigationRail` | [Docs/NavigationRail.md](Docs/NavigationRail.md) |
