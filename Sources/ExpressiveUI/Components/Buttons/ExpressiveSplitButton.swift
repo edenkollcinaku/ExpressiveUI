@@ -4,232 +4,395 @@ import SwiftUI
 /// beside it that opens whatever is contextually related to it.
 ///
 /// ```swift
-/// @State private var showingOptions = false
+/// @State private var showsOptions = false
 ///
-/// ExpressiveSplitButton("Edit", systemImage: "pencil", isExpanded: $showingOptions) {
+/// ExpressiveSplitButton("Edit", systemImage: "pencil", isExpanded: $showsOptions) {
 ///     edit()
 /// }
-/// .popover(isPresented: $showingOptions) { optionsList }
+/// .expressiveDropdownMenu(isPresented: $showsOptions, items: options)
 /// ```
 ///
 /// The trailing button is a toggle, not a menu, which is how Compose has it: `SplitButtonLayout`
-/// takes two buttons and the sample attaches its own menu to the trailing one. Binding it here
-/// rather than owning a menu keeps the presentation yours — a popover, a sheet, a custom panel —
-/// while the component keeps the parts Material specifies: the chevron turns over, and the trailing
-/// button becomes a circle while it is open.
+/// takes two buttons and the sample attaches its own menu to them. Binding it here
+/// rather than owning a menu keeps the presentation yours, a menu, a sheet or a panel of your own,
+/// while the component keeps the parts Material specifies: the arrow turns over, and the trailing
+/// button is a circle while it is open.
 public struct ExpressiveSplitButton: View {
-    @Environment(\.expressiveColors) private var colors
-    @Environment(\.isEnabled) private var isEnabled
+    /// How much weight the button carries. Compose has a split button in every one but `text`.
+    public typealias Variant = ExpressiveButtonStyle.Variant
+    /// The five sizes, from `SplitButtonXSmallTokens` to `SplitButtonXLargeTokens`, which are the
+    /// button's.
+    public typealias Size = ExpressiveButtonStyle.Size
 
-    /// The five sizes, from `SplitButtonXSmallTokens` to `SplitButtonXLargeTokens`.
-    public enum Size: Sendable {
-        case extraSmall, small, medium, large, extraLarge
+    @Environment(\.expressiveMinimumInteractiveSize) private var minimumInteractiveSize
 
-        /// `ContainerHeight`.
-        var height: CGFloat {
-            switch self {
-            case .extraSmall: return 32
-            case .small: return 40
-            case .medium: return 56
-            case .large: return 96
-            case .extraLarge: return 136
-            }
-        }
-
-        /// `LeadingButtonLeadingSpace` and `LeadingButtonTrailingSpace`.
-        var leadingButtonPadding: (leading: CGFloat, trailing: CGFloat) {
-            switch self {
-            case .extraSmall: return (12, 10)
-            case .small: return (16, 12)
-            case .medium: return (24, 24)
-            case .large: return (48, 48)
-            case .extraLarge: return (64, 64)
-            }
-        }
-
-        /// `TrailingButtonLeadingSpace` / `TrailingButtonTrailingSpace`, which are equal at every
-        /// size — the trailing button is a square-ish tap target around one icon.
-        var trailingButtonPadding: CGFloat {
-            switch self {
-            case .extraSmall: return 10
-            case .small: return 13
-            case .medium: return 16
-            case .large: return 28
-            case .extraLarge: return 40
-            }
-        }
-
-        /// `TrailingIconSize`.
-        var trailingIconSize: CGFloat {
-            switch self {
-            case .extraSmall: return 22
-            case .small: return 22
-            case .medium: return 26
-            case .large: return 38
-            case .extraLarge: return 50
-            }
-        }
-
-        /// `InnerCornerCornerSize` — the corners where the two buttons face each other.
-        var innerCorner: CGFloat {
-            switch self {
-            case .extraSmall, .small, .medium: return 4
-            case .large: return 8
-            case .extraLarge: return 12
-            }
-        }
-
-        /// `InnerPressedCornerCornerSize`. Pressing *opens* the inner corner rather than tightening
-        /// it, which is the opposite of what the standalone button does and is deliberate: the two
-        /// halves pull apart from each other.
-        var pressedInnerCorner: CGFloat {
-            switch self {
-            case .extraSmall, .small, .medium: return 12
-            case .large, .extraLarge: return 20
-            }
-        }
-
-        /// Material's type scale, as with ``ExpressiveButtonStyle``.
-        var labelSize: CGFloat {
-            switch self {
-            case .extraSmall, .small: return 14
-            case .medium: return 16
-            case .large: return 24
-            case .extraLarge: return 32
-            }
-        }
+    private enum Trailing {
+        case toggle(Binding<Bool>)
+        case action(() -> Void)
     }
-
-    /// `SplitButtonDefaults.Spacing`, which is 2 at every size.
-    private let spacing: CGFloat = 2
 
     private let label: LocalizedStringKey
     private let systemImage: String?
+    private let showsLabel: Bool
+    private let variant: Variant
     private let size: Size
+    private let colors: ExpressiveButtonColors
+    private let borderWidth: CGFloat?
+    private let elevation: ExpressiveStateElevation?
+    private let isLeadingEnabled: Bool
+    private let isTrailingEnabled: Bool
+    private let trailingLabel: LocalizedStringKey
+    private let expandedValue: LocalizedStringKey
+    private let collapsedValue: LocalizedStringKey
+    private let trailing: Trailing
     private let action: () -> Void
-    @Binding private var isExpanded: Bool
+    private var slots = ExpressiveGroupLabel.Slots()
+    private var trailingView: AnyView?
 
-    @State private var pressedHalf: Half?
-
-    private enum Half { case leading, trailing }
-
+    /// - Parameters:
+    ///   - showsLabel: Whether the label is drawn beside the icon. It is read out either way.
+    ///   - variant: How much weight both halves carry.
+    ///   - size: Their height, and everything that goes with it.
+    ///   - colors: Replaces some or all of the variant's colours.
+    ///   - borderWidth: The width of the border, for a button that has one: 1 unless you say.
+    ///   - elevation: Replaces the variant's shadow, state by state.
+    ///   - isLeadingEnabled: Whether the action can be run. `disabled(_:)` disables both halves.
+    ///   - isTrailingEnabled: Whether the trailing button can be pressed.
+    ///   - trailingLabel: What a screen reader calls the trailing button, which is only an arrow, and what
+    ///     its tooltip says.
+    ///   - expandedValue: What it says after that while the button is open.
+    ///   - collapsedValue: And while it is closed.
+    ///   - isExpanded: Whether the trailing button is open.
+    ///   - action: What the leading button does.
     public init(
         _ label: LocalizedStringKey,
         systemImage: String? = nil,
+        showsLabel: Bool = true,
+        variant: Variant = .filled,
         size: Size = .small,
+        colors: ExpressiveButtonColors = ExpressiveButtonColors(),
+        borderWidth: CGFloat? = nil,
+        elevation: ExpressiveStateElevation? = nil,
+        isLeadingEnabled: Bool = true,
+        isTrailingEnabled: Bool = true,
+        trailingLabel: LocalizedStringKey = "More options",
+        expandedValue: LocalizedStringKey = "Expanded",
+        collapsedValue: LocalizedStringKey = "Collapsed",
         isExpanded: Binding<Bool>,
         action: @escaping () -> Void
     ) {
         self.label = label
         self.systemImage = systemImage
+        self.showsLabel = showsLabel
+        self.variant = variant
         self.size = size
-        self._isExpanded = isExpanded
+        self.colors = colors
+        self.borderWidth = borderWidth
+        self.elevation = elevation
+        self.isLeadingEnabled = isLeadingEnabled
+        self.isTrailingEnabled = isTrailingEnabled
+        self.trailingLabel = trailingLabel
+        self.expandedValue = expandedValue
+        self.collapsedValue = collapsedValue
+        trailing = .toggle(isExpanded)
         self.action = action
     }
 
+    /// A trailing button that does something and has no open state: it never turns into a circle, and the
+    /// arrow never turns over. Compose's `TrailingButton` with an `onClick`.
+    public init(
+        _ label: LocalizedStringKey,
+        systemImage: String? = nil,
+        showsLabel: Bool = true,
+        variant: Variant = .filled,
+        size: Size = .small,
+        colors: ExpressiveButtonColors = ExpressiveButtonColors(),
+        borderWidth: CGFloat? = nil,
+        elevation: ExpressiveStateElevation? = nil,
+        isLeadingEnabled: Bool = true,
+        isTrailingEnabled: Bool = true,
+        trailingLabel: LocalizedStringKey = "More options",
+        trailingAction: @escaping () -> Void,
+        action: @escaping () -> Void
+    ) {
+        self.label = label
+        self.systemImage = systemImage
+        self.showsLabel = showsLabel
+        self.variant = variant
+        self.size = size
+        self.colors = colors
+        self.borderWidth = borderWidth
+        self.elevation = elevation
+        self.isLeadingEnabled = isLeadingEnabled
+        self.isTrailingEnabled = isTrailingEnabled
+        self.trailingLabel = trailingLabel
+        expandedValue = ""
+        collapsedValue = ""
+        trailing = .action(trailingAction)
+        self.action = action
+    }
+
+    /// Draws `content` where the label goes. For text that is not a localised key.
+    public func labelContent<Content: View>(@ViewBuilder _ content: () -> Content) -> ExpressiveSplitButton {
+        var button = self
+        button.slots.label = AnyView(content())
+        return button
+    }
+
+    /// Draws `content` where the icon goes.
+    public func iconContent<Content: View>(@ViewBuilder _ content: () -> Content) -> ExpressiveSplitButton {
+        var button = self
+        button.slots.icon = AnyView(content())
+        return button
+    }
+
+    /// Draws `content` in the trailing button, in place of the arrow. It is up to you to turn it over.
+    public func trailingContent<Content: View>(@ViewBuilder _ content: () -> Content) -> ExpressiveSplitButton {
+        var button = self
+        button.trailingView = AnyView(content())
+        return button
+    }
+
     public var body: some View {
-        HStack(spacing: spacing) {
-            leadingButton
-            trailingButton
-        }
-        .frame(height: size.height)
-        .animation(ExpressiveMotion.fastSpatial, value: pressedHalf)
-        .animation(ExpressiveMotion.fastSpatial, value: isExpanded)
-    }
-
-    private var leadingButton: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                }
-                Text(label)
-                    .lineLimit(1)
+        // `SplitButtonDefaults.Spacing`, the same at every size.
+        ExpressiveSplitButtonLayout(spacing: 2, minimumHeight: minimumInteractiveSize) {
+            Button(changingLabel: action) {
+                ExpressiveGroupLabel(
+                    label: label, systemImage: systemImage, slots: slots, showsLabel: showsLabel, iconSize: size.iconSize
+                )
             }
-            .font(.system(size: size.labelSize, weight: .medium))
-            .foregroundStyle(contentColor)
-            .padding(.leading, size.leadingButtonPadding.leading)
-            .padding(.trailing, size.leadingButtonPadding.trailing)
-            .frame(maxHeight: .infinity)
-            .background(containerColor, in: leadingShape)
+            .buttonStyle(half(isExpanded: false, isTrailing: false))
+            .disabled(!isLeadingEnabled)
+
+            trailingButton
+                .buttonStyle(half(isExpanded: isExpanded, isTrailing: true))
+                .disabled(!isTrailingEnabled)
+                .accessibilityLabel(Text(trailingLabel))
+                // All of Google's samples have it: the button is only an arrow.
+                .expressiveTooltip(trailingLabel)
         }
-        .buttonStyle(.plain)
-        .pressed(into: $pressedHalf, as: .leading, isEnabled: isEnabled)
+        // The whole button is owed 48pt once, and not each half of it.
+        .environment(\.expressiveMinimumInteractiveSize, 0)
     }
 
+    @ViewBuilder
     private var trailingButton: some View {
-        Button {
-            isExpanded.toggle()
-        } label: {
-            Image(systemName: "chevron.down")
-                .font(.system(size: size.trailingIconSize * 0.6, weight: .semibold))
-                // The chevron turns over rather than swapping for a second glyph.
-                .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                .foregroundStyle(contentColor)
-                .frame(width: size.trailingIconSize, height: size.trailingIconSize)
-                .padding(.horizontal, size.trailingButtonPadding)
-                .frame(maxHeight: .infinity)
-                .background(containerColor, in: trailingShape)
+        switch trailing {
+        case let .toggle(isExpanded):
+            Button(changingLabel: { isExpanded.wrappedValue.toggle() }) { arrow }
+                .accessibilityValue(Text(isExpanded.wrappedValue ? expandedValue : collapsedValue))
+        case let .action(action):
+            Button(changingLabel: action) { arrow }
         }
-        .buttonStyle(.plain)
-        .pressed(into: $pressedHalf, as: .trailing, isEnabled: isEnabled)
-        .accessibilityLabel(isExpanded ? "Hide options" : "Show options")
     }
 
-    /// Outer corners full, inner corners small — and opening while pressed.
-    private var leadingShape: UnevenRoundedRectangle {
-        let outer = size.height / 2
-        let inner = pressedHalf == .leading ? size.pressedInnerCorner : size.innerCorner
-        return UnevenRoundedRectangle(
-            cornerRadii: .init(
-                topLeading: outer,
-                bottomLeading: outer,
-                bottomTrailing: inner,
-                topTrailing: inner
-            ),
-            style: .continuous
+    private var isExpanded: Bool {
+        if case let .toggle(isExpanded) = trailing { return isExpanded.wrappedValue }
+        return false
+    }
+
+    @ViewBuilder
+    private var arrow: some View {
+        if let trailingView {
+            trailingView
+        } else {
+            let box = size.splitTrailingIconSize
+            Image(systemName: "chevron.down")
+                // `KeyboardArrowDown` is half as wide as its box. This one is wider, and its line thinner.
+                .expressiveIconSize(box * 0.7, weight: .semibold)
+                .frame(width: box, height: box)
+                .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                // `animateFloatAsState` with nothing said about how.
+                .animation(ExpressiveSpring(dampingRatio: 1, stiffness: 1500).animation, value: isExpanded)
+        }
+    }
+
+    private func half(isExpanded: Bool, isTrailing: Bool) -> ExpressiveSplitButtonHalfStyle {
+        ExpressiveSplitButtonHalfStyle(
+            variant: variant, size: size, colors: colors, borderWidth: borderWidth, elevation: elevation,
+            isTrailing: isTrailing, isExpanded: isExpanded, touchHeight: minimumInteractiveSize
         )
-    }
-
-    /// The mirror of the leading one, except while expanded: `TrailingCheckedShape` is a circle, so
-    /// the button that opened the thing is round for as long as it is open.
-    private var trailingShape: UnevenRoundedRectangle {
-        let outer = size.height / 2
-        let inner = isExpanded
-            ? outer
-            : (pressedHalf == .trailing ? size.pressedInnerCorner : size.innerCorner)
-        return UnevenRoundedRectangle(
-            cornerRadii: .init(
-                topLeading: inner,
-                bottomLeading: inner,
-                bottomTrailing: outer,
-                topTrailing: outer
-            ),
-            style: .continuous
-        )
-    }
-
-    private var containerColor: Color {
-        isEnabled ? colors.primary : colors.onSurface.opacity(0.1)
-    }
-
-    private var contentColor: Color {
-        isEnabled ? colors.onPrimary : colors.onSurfaceVariant.opacity(0.38)
     }
 }
 
-private extension View {
-    /// Reports presses into a shared slot, so each half knows whether *it* is the one being held —
-    /// the inner corners of both halves are drawn from that one piece of state.
-    func pressed<Half: Equatable>(
-        into binding: Binding<Half?>,
-        as half: Half,
-        isEnabled: Bool
-    ) -> some View {
-        simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in if isEnabled, binding.wrappedValue != half { binding.wrappedValue = half } }
-                .onEnded { _ in binding.wrappedValue = nil }
+// MARK: - Tokens
+
+/// `SplitButtonXSmallTokens` to `SplitButtonXLargeTokens`. The heights, the leading icon and the text are
+/// the button's.
+extension ExpressiveButtonStyle.Size {
+    /// `SplitButtonDefaults.LeadingButtonMinWidth`, for either half.
+    static let splitMinimumWidth: CGFloat = 48
+
+    /// `LeadingButtonLeadingSpace` and `LeadingButtonTrailingSpace`.
+    var splitLeadingPadding: EdgeInsets {
+        let (leading, trailing): (CGFloat, CGFloat)
+        switch self {
+        case .extraSmall: (leading, trailing) = (12, 10)
+        case .small: (leading, trailing) = (16, 12)
+        case .medium: (leading, trailing) = (24, 24)
+        case .large: (leading, trailing) = (48, 48)
+        case .extraLarge: (leading, trailing) = (64, 64)
+        }
+        return EdgeInsets(top: 0, leading: leading, bottom: 0, trailing: trailing)
+    }
+
+    /// `TrailingButtonLeadingSpace` and `TrailingButtonTrailingSpace`, which are equal.
+    var splitTrailingPadding: EdgeInsets {
+        let space: CGFloat
+        switch self {
+        case .extraSmall, .small: space = 13
+        case .medium: space = 15
+        case .large: space = 29
+        case .extraLarge: space = 43
+        }
+        return EdgeInsets(top: 0, leading: space, bottom: 0, trailing: space)
+    }
+
+    /// `TrailingIconSize`.
+    var splitTrailingIconSize: CGFloat {
+        switch self {
+        case .extraSmall, .small: return 22
+        case .medium: return 26
+        case .large: return 38
+        case .extraLarge: return 50
+        }
+    }
+
+    /// `InnerCornerCornerSize`: the corners where the two halves face each other.
+    var splitInnerCorner: ExpressiveCorner {
+        switch self {
+        case .extraSmall, .small, .medium: return 4
+        case .large: return 8
+        case .extraLarge: return 12
+        }
+    }
+
+    /// `InnerPressedCornerCornerSize`. A press *opens* the inner corners rather than tightening them,
+    /// which is the opposite of what a button by itself does: the halves pull apart.
+    var splitPressedInnerCorner: ExpressiveCorner {
+        switch self {
+        case .extraSmall: return 8
+        case .small, .medium: return 12
+        case .large, .extraLarge: return 20
+        }
+    }
+
+    /// The corners of one half. A press wins over being open, as `shapeByInteraction` has it, and an open
+    /// trailing half is round all over.
+    func splitShape(isTrailing: Bool, isPressed: Bool, isExpanded: Bool) -> ExpressiveCornerShape {
+        let inner = isPressed ? splitPressedInnerCorner : isExpanded ? .full : splitInnerCorner
+        return isTrailing
+            ? ExpressiveCornerShape(leading: inner, trailing: .full)
+            : ExpressiveCornerShape(leading: .full, trailing: inner)
+    }
+}
+
+// MARK: - Parts
+
+/// `SplitButtonDefaults.LeadingButton` and `TrailingButton`.
+private struct ExpressiveSplitButtonHalfStyle: ButtonStyle {
+    let variant: ExpressiveButtonStyle.Variant
+    let size: ExpressiveButtonStyle.Size
+    let colors: ExpressiveButtonColors
+    let borderWidth: CGFloat?
+    let elevation: ExpressiveStateElevation?
+    let isTrailing: Bool
+    let isExpanded: Bool
+    let touchHeight: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        Half(style: self, label: configuration.label, isPressed: configuration.isPressed)
+    }
+
+    private struct Half: View {
+        @Environment(\.expressiveColors) private var theme
+        @Environment(\.expressiveMotion) private var motion
+        @Environment(\.isEnabled) private var isEnabled
+
+        let style: ExpressiveSplitButtonHalfStyle
+        let label: Configuration.Label
+        let isPressed: Bool
+
+        var body: some View {
+            let size = style.size
+            let shape = size.splitShape(isTrailing: style.isTrailing, isPressed: isPressed, isExpanded: style.isExpanded)
+            content(in: shape)
+                .modifier(
+                    ExpressiveButtonContainer(
+                        shape: shape,
+                        palette: style.variant.palette(in: theme, isEnabled: isEnabled, overriding: style.colors),
+                        borderWidth: style.borderWidth ?? 1,
+                        elevation: style.elevation ?? style.variant.elevation,
+                        isPressed: isPressed,
+                        isOn: style.isExpanded,
+                        // `MotionSchemeKeyTokens.DefaultEffects`, as with the button: no bounce.
+                        morph: \.defaultEffects,
+                        // `TrailingButtonStateLayerAlpha`.
+                        layerOpacity: style.isExpanded ? ExpressiveStateOpacity.pressed : 0
+                    )
+                )
+                .expressiveTouchHeight(style.touchHeight)
+        }
+
+        @ViewBuilder
+        private func content(in shape: ExpressiveCornerShape) -> some View {
+            let size = style.size
+            let padding = style.isTrailing ? size.splitTrailingPadding : size.splitLeadingPadding
+            let content = ExpressiveButtonLabel(
+                size: size, padding: padding, minWidth: ExpressiveButtonStyle.Size.splitMinimumWidth
+            ) { label }
+                // The taller half decides, and the other one follows.
+                .frame(maxHeight: .infinity)
+            if style.isTrailing {
+                content
+                    .expressiveOpticallyCentred(in: shape, padding: padding)
+                    // The arrow moves over as the corners do.
+                    .animation(motion.defaultEffects, value: [isPressed, style.isExpanded])
+            } else {
+                content
+            }
+        }
+    }
+}
+
+/// The two halves. `SplitButtonLayout`: the trailing one has as much width as it wants and the leading one
+/// the rest, and both have the height of the taller.
+struct ExpressiveSplitButtonLayout: Layout {
+    let spacing: CGFloat
+    /// What the button takes up at the least. The halves are in the middle of it.
+    let minimumHeight: CGFloat
+
+    private struct Halves {
+        let leading: CGFloat
+        let trailing: CGFloat
+        let height: CGFloat
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let halves = halves(in: proposal.width, subviews) else { return .zero }
+        return CGSize(width: halves.leading + spacing + halves.trailing, height: max(halves.height, minimumHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let halves = halves(in: proposal.width, subviews) else { return }
+        let y = bounds.midY - halves.height / 2
+        subviews[0].place(
+            at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: halves.leading, height: halves.height)
+        )
+        subviews[1].place(
+            at: CGPoint(x: bounds.minX + halves.leading + spacing, y: y),
+            proposal: ProposedViewSize(width: halves.trailing, height: halves.height)
+        )
+    }
+
+    private func halves(in available: CGFloat?, _ subviews: Subviews) -> Halves? {
+        guard subviews.count == 2 else { return nil }
+        let trailing = subviews[1].sizeThatFits(.unspecified)
+        let leading = subviews[0].sizeThatFits(
+            ProposedViewSize(width: available.map { max($0 - trailing.width - spacing, 0) }, height: nil)
+        )
+        return Halves(
+            leading: leading.width, trailing: trailing.width, height: max(leading.height, trailing.height)
         )
     }
 }
