@@ -2,7 +2,7 @@
 
 <a href="https://www.buymeacoffee.com/pixel.al"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=pixel.al&button_colour=FFDD00&font_colour=000000&font_family=Inter&outline_colour=000000&coffee_colour=ffffff" alt="Buy me a coffee" height="40" /></a>
 
-![ExpressiveUI — Material 3 Expressive components for SwiftUI](Docs/Images/poster-2x1.png)
+![Buttons, pickers, lists, sliders, bars and more of ExpressiveUI's components, light and dark](Docs/Images/showcase.png)
 
 Material 3 Expressive components for SwiftUI, built from the spec's own design tokens.
 
@@ -24,7 +24,8 @@ They follow a description of Compose's.
 .package(url: "https://github.com/edenkollcinaku/ExpressiveUI.git", from: "0.7.0")
 ```
 
-Requires iOS 16 / macOS 13.
+Supports iOS 26 and above, and macOS 26 and above. The package still builds for as far back as iOS 16 and
+macOS 13, but it is not tested there.
 
 ## Use
 
