@@ -44,6 +44,47 @@ func settle(_ seconds: TimeInterval) {
     RunLoop.main.run(until: Date().addingTimeInterval(seconds))
 }
 
+/// Offers a key to `window` as the application would if it were the key window.
+@MainActor
+func pressKey(_ key: String, in window: NSWindow) -> Bool {
+    NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+        context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0
+    ).map(window.performKeyEquivalent) ?? false
+}
+
+/// Presses the button of that name in `content` as VoiceOver does, through its accessibility element.
+/// False when there is no such button or it cannot be pressed.
+///
+/// SwiftUI's elements only answer to the selectors of `NSAccessibilityProtocol`, and only exist once
+/// something says that an assistive technology is looking.
+@MainActor
+func pressWithVoiceOver<Content: View>(_ name: String, in content: Content) -> Bool {
+    NSApplication.shared.perform(
+        NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true, with: "AXEnhancedUserInterface"
+    )
+    let window = offscreenWindow(content, size: CGSize(width: 402, height: 874))
+    defer { window.close() }
+    settle(0.2)
+
+    func read(_ selector: String, of element: NSObject) -> Any? {
+        let selector = NSSelectorFromString(selector)
+        return element.responds(to: selector) ? element.perform(selector)?.takeUnretainedValue() : nil
+    }
+    func find(in element: NSObject) -> NSObject? {
+        if read("accessibilityRole", of: element) as? String == NSAccessibility.Role.button.rawValue,
+           read("accessibilityLabel", of: element) as? String == name { return element }
+        let children = read("accessibilityChildren", of: element) as? [NSObject] ?? []
+        return children.lazy.compactMap(find).first
+    }
+    guard let button = window.contentView.flatMap(find) else { return false }
+    let press = NSSelectorFromString("accessibilityPerformPress")
+    typealias Press = @convention(c) (NSObject, Selector) -> Bool
+    let isPressed = unsafeBitCast(button.method(for: press), to: Press.self)(button, press)
+    settle(0.05)
+    return isPressed
+}
+
 /// Lays `content` out in a space of `size` and gives back the frames it logged.
 @MainActor
 func layOut<Content: View>(
