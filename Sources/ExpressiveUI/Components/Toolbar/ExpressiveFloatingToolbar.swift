@@ -244,7 +244,7 @@ public struct ExpressiveFloatingToolbar<Leading: View, Content: View, Trailing: 
         elevation: (ExpressiveElevation, ExpressiveElevation),
         @ViewBuilder _ inside: () -> Inside
     ) -> some View {
-        let shape = look.shape.map { AnyShape($0) } ?? AnyShape(ExpressiveCornerShape(.full))
+        let shape = look.shape.map { ExpressiveAnyShape($0) } ?? ExpressiveAnyShape(ExpressiveCornerShape(.full))
         let least = ExpressiveToolbarMetrics.floatingSize
         return ZStack {
             Color.clear.frame(width: look.axis == .vertical ? least : 0, height: look.axis == .vertical ? 0 : least)

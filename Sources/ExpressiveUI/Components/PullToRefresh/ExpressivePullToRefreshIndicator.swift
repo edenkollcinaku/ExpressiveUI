@@ -148,7 +148,7 @@ public struct ExpressivePullToRefreshIndicatorBox<Content: View>: View {
     private let state: ExpressivePullToRefreshState
     private let size: CGFloat
     private let maxDistance: CGFloat
-    private let shape: AnyShape
+    private let shape: ExpressiveAnyShape
     private let containerColor: Color?
     private let elevation: ExpressiveElevation
     private let content: Content
@@ -173,7 +173,7 @@ public struct ExpressivePullToRefreshIndicatorBox<Content: View>: View {
         self.state = state
         self.size = size
         self.maxDistance = maxDistance ?? state.threshold
-        self.shape = AnyShape(shape)
+        self.shape = ExpressiveAnyShape(shape)
         self.containerColor = containerColor
         self.elevation = elevation
         self.content = content()

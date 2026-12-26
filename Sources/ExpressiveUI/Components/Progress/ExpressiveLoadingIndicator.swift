@@ -27,7 +27,7 @@ public struct ExpressiveLoadingIndicator: View {
     private let size: CGFloat
     private let color: Color?
     private let containerColor: Color?
-    private let containerShape: AnyShape
+    private let containerShape: ExpressiveAnyShape
     private let label: LocalizedStringKey
     /// A turn on top of the one the progress brings, in degrees clockwise.
     var extraTurn = 0.0
@@ -78,7 +78,7 @@ public struct ExpressiveLoadingIndicator: View {
         self.size = size
         self.color = color
         self.containerColor = containerColor
-        self.containerShape = AnyShape(containerShape)
+        self.containerShape = ExpressiveAnyShape(containerShape)
         self.label = accessibilityLabel
     }
 
@@ -114,7 +114,7 @@ public struct ExpressiveLoadingIndicator: View {
         self.size = size
         self.color = color
         self.containerColor = containerColor
-        self.containerShape = AnyShape(containerShape)
+        self.containerShape = ExpressiveAnyShape(containerShape)
         self.label = accessibilityLabel
     }
 
