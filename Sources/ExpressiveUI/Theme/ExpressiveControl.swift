@@ -31,7 +31,36 @@ struct ExpressivePressStyle<Body: View>: ButtonStyle {
     }
 
     func makeBody(configuration: Configuration) -> some View {
-        draw(configuration.label, configuration.isPressed)
+        draw(configuration.label, configuration.isPressed).environment(\.expressiveIsReadAsOne, true)
+    }
+}
+
+private struct ExpressiveIsReadAsOneKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether this is part of something VoiceOver reads in one go, such as a button.
+    var expressiveIsReadAsOne: Bool {
+        get { self[ExpressiveIsReadAsOneKey.self] }
+        set { self[ExpressiveIsReadAsOneKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Has VoiceOver read all that is in a surface before it goes on to the next, where it would go across
+    /// a row of them line by line. Compose's `isContainer`.
+    func expressiveReadingGroup() -> some View {
+        modifier(ExpressiveReadingGroup())
+    }
+}
+
+private struct ExpressiveReadingGroup: ViewModifier {
+    @Environment(\.expressiveIsReadAsOne) private var isReadAsOne
+
+    func body(content: Content) -> some View {
+        // A button's name is put together from what is in it, but for what is in a container.
+        if isReadAsOne { content } else { content.accessibilityElement(children: .contain) }
     }
 }
 

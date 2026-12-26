@@ -77,6 +77,7 @@ public struct ExpressiveTabRowColors: Equatable, Sendable {
 /// ```
 public struct ExpressiveTabRow<Value: Hashable, Tabs: View>: View {
     @Environment(\.expressiveColors) private var theme
+    @Environment(\.expressiveTonalElevation) private var tonalElevation
 
     private let selection: Binding<Value>
     private let style: ExpressiveTabRowStyle
@@ -150,7 +151,7 @@ public struct ExpressiveTabRow<Value: Hashable, Tabs: View>: View {
     public var body: some View {
         row
             .environment(\.expressiveTabRow, context)
-            .background(colors.container ?? theme.surface)
+            .background(theme.tinted(colors.container ?? theme.surface, at: tonalElevation))
             .expressiveMovesAsOne()
             .accessibilityElement(children: .contain)
             .modifier(TabBarTrait())

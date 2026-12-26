@@ -120,7 +120,7 @@ public struct ExpressiveCard<Content: View>: View {
                 )
         } else {
             surface(column, isPressed: nil)
-                .accessibilityElement(children: .contain)
+                .expressiveReadingGroup()
         }
     }
 

@@ -36,6 +36,7 @@ enum ExpressiveBottomAppBarMetrics {
 public struct ExpressiveBottomAppBar<Content: View>: View {
     @Environment(\.expressiveColors) private var colors
     @Environment(\.expressiveContentColor) private var surrounding
+    @Environment(\.expressiveTonalElevation) private var tonalElevation
 
     private let containerColor: Color?
     private let contentColor: Color?
@@ -103,7 +104,7 @@ public struct ExpressiveBottomAppBar<Content: View>: View {
             .expressiveContentColor(contentColor ?? colors.contentColor(for: container) ?? surrounding)
             .background {
                 // `BottomAppBarDefaults.ContainerElevation` is 0: no shadow.
-                container
+                colors.tinted(container, at: tonalElevation)
                     .ignoresSafeArea(edges: [.horizontal, .bottom])
                     // A `Surface` keeps the touches that land on it from the page behind it.
                     .contentShape(Rectangle())

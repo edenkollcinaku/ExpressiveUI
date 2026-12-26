@@ -24,6 +24,18 @@ public enum ExpressiveElevation: Sendable {
     /// `ElevationTokens.Level5` — 12dp.
     case level5
 
+    /// The level in dp, as `ElevationTokens` has it.
+    var height: CGFloat {
+        switch self {
+        case .level0: return 0
+        case .level1: return 1
+        case .level2: return 3
+        case .level3: return 6
+        case .level4: return 8
+        case .level5: return 12
+        }
+    }
+
     /// The light overhead: soft, and falling further below the shape the higher the shape is.
     var key: (radius: CGFloat, y: CGFloat, opacity: Double) {
         switch self {

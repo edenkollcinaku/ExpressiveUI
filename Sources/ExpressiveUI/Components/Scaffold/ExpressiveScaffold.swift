@@ -42,6 +42,7 @@ public struct ExpressiveScaffold<
 >: View {
     @Environment(\.expressiveColors) private var colors
     @Environment(\.expressiveContentColor) private var surrounding
+    @Environment(\.expressiveTonalElevation) private var tonalElevation
 
     private let floatingActionButtonPosition: ExpressiveFABPosition
     private let containerColor: Color?
@@ -119,7 +120,7 @@ public struct ExpressiveScaffold<
         }
         .accessibilityElement(children: .contain)
         .expressiveContentColor(contentColor ?? colors.contentColor(for: container) ?? surrounding)
-        .background { container.ignoresSafeArea() }
+        .background { colors.tinted(container, at: tonalElevation).ignoresSafeArea() }
     }
 
     /// One view for each part, whatever is in it, and also if there is nothing in it.

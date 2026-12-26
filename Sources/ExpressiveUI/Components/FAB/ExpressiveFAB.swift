@@ -107,22 +107,6 @@ public struct ExpressiveFABColor: Equatable {
     func contentColor(in colors: ExpressiveColors) -> Color? {
         content?.color(in: colors) ?? colors.contentColor(for: containerColor(in: colors))
     }
-
-    /// How much of `surfaceTint` lies over the container. Compose's `surfaceColorAtElevation`: only
-    /// a container that is exactly `surface` is tinted, and by `4.5 ln(elevation + 1) + 2` percent.
-    func tint(at elevation: ExpressiveElevation, in colors: ExpressiveColors) -> Double {
-        guard containerColor(in: colors) == colors.surface else { return 0 }
-        let height: Double
-        switch elevation {
-        case .level0: return 0
-        case .level1: height = 1
-        case .level2: height = 3
-        case .level3: height = 6
-        case .level4: height = 8
-        case .level5: height = 12
-        }
-        return (4.5 * log(height + 1) + 2) / 100
-    }
 }
 
 public extension ExpressiveStateElevation {
@@ -157,7 +141,7 @@ public struct ExpressiveFABStyle: ButtonStyle {
     private let size: ExpressiveFABSize
     private let color: ExpressiveFABColor
     private let elevation: ExpressiveStateElevation
-    private let shape: AnyShape?
+    private let shape: ExpressiveAnyShape?
 
     /// - Parameters:
     ///   - size: How big it is. ``ExpressiveFABSize/baseline`` is Compose's `FloatingActionButton`.
@@ -173,7 +157,7 @@ public struct ExpressiveFABStyle: ButtonStyle {
         self.size = size
         self.color = color
         self.elevation = elevation
-        self.shape = shape.map { AnyShape($0) }
+        self.shape = shape.map { ExpressiveAnyShape($0) }
     }
 
     public func makeBody(configuration: Configuration) -> some View {
@@ -186,7 +170,7 @@ public struct ExpressiveFABStyle: ButtonStyle {
         }
         .modifier(
             ExpressiveFABContainer(
-                shape: shape ?? AnyShape(ExpressiveCornerShape(size.corner(in: corners))),
+                shape: shape ?? ExpressiveAnyShape(ExpressiveCornerShape(size.corner(in: corners))),
                 color: color,
                 elevation: elevation,
                 isPressed: configuration.isPressed
@@ -237,16 +221,12 @@ private struct FABLabelLayout: Layout {
 
 /// The part every floating action button shares whatever is in it: the container, its shadow, the
 /// colour of the content and the ripple. The content brings its own size.
-///
-/// Not `expressiveSurface(_:paint:elevation:isPressed:)`, which draws corners only. A FAB takes any
-/// shape, and Material's own are among them.
 struct ExpressiveFABContainer: ViewModifier {
     @Environment(\.expressiveColors) private var colors
     @Environment(\.expressiveContentColor) private var surroundingContentColor
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.isFocused) private var isFocused
 
-    let shape: AnyShape
+    let shape: ExpressiveAnyShape
     let color: ExpressiveFABColor
     let elevation: ExpressiveStateElevation
     /// Nil for a FAB that has only the one form.
@@ -259,43 +239,25 @@ struct ExpressiveFABContainer: ViewModifier {
         let colors: [Color]
     }
 
-    @State private var interactions = ExpressiveInteractions()
-    /// Behind `isEnabled` for the one update in which that changes. Its shadow then comes and goes at once.
-    @State private var wasEnabled = true
-
     func body(content: Content) -> some View {
         content
-            .expressiveContentColor(contentColor)
-            // A `Surface` clips what is in it, which is what hides an extended FAB's text while the
+            // The shape clips what is in it, which is what hides an extended FAB's text while the
             // container closes over it.
-            .clipShape(shape)
-            .background { container }
-            .expressiveStateLayer(contentColor, in: shape, isPressed: isPressed, isEnabled: isEnabled)
-            .onHover { interactions.set(.hover, $0) }
-            .onChange(of: isFocused) { interactions.set(.focus, $0) }
-            .onChange(of: isPressed) { interactions.set(.press, $0) }
-            .onChange(of: isEnabled) { wasEnabled = $0 }
+            .expressiveSurface(
+                anyShape: shape,
+                paint: ExpressiveSurfacePaint(container: [containerColor], content: contentColor),
+                elevation: elevation,
+                // By the resting level only: the tint is the colour of the button, not an answer to a
+                // finger.
+                tonalElevation: elevation.resting,
+                isPressed: isPressed
+            )
             // A press ends inside an animation of the button's own. An icon that it changes would fade
             // into the next one, and a container that it narrows would trail behind its content.
             .animation(nil, value: Look(isPressed: isPressed, isExpanded: isExpanded, colors: [containerColor, contentColor]))
             // A tap that brings up a snackbar moves the button as well.
             .expressiveMovesAsOne()
             .expressiveInteractiveSize()
-    }
-
-    private var container: some View {
-        let level = elevation.level(for: interactions.latest, isEnabled: isEnabled)
-        return shape
-            .fill(containerColor)
-            .overlay {
-                if isEnabled {
-                    // By the resting level only: the tint is the colour of the button, not an answer
-                    // to a finger.
-                    shape.fill(colors.surfaceTint).opacity(color.tint(at: elevation.resting, in: colors))
-                }
-            }
-            .expressiveElevation(level)
-            .animation(interactions.elevationAnimation(isEnabled: isEnabled && wasEnabled), value: level)
     }
 
     private var containerColor: Color {

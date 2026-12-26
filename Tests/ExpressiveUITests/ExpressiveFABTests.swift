@@ -83,13 +83,6 @@ final class ExpressiveFABTests: XCTestCase {
         XCTAssertEqual(ExpressiveFABColor(container: colors.primary).contentColor(in: colors), colors.onPrimary)
     }
 
-    /// `surfaceColorAtElevation`: 6dp is 4.5 ln 7 + 2, which is 10.76 percent.
-    func testOnlySurfaceIsTinted() {
-        XCTAssertEqual(ExpressiveFABColor.surface.tint(at: .level3, in: colors), 0.1076, accuracy: 0.0001)
-        XCTAssertEqual(ExpressiveFABColor.surface.tint(at: .level0, in: colors), 0)
-        XCTAssertEqual(ExpressiveFABColor.primaryContainer.tint(at: .level3, in: colors), 0)
-    }
-
     // MARK: - Elevation
 
     func testTheElevationsComposeNames() {

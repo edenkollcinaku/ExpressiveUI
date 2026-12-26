@@ -75,8 +75,10 @@ struct ExpressiveToolbarFABView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .modifier(
                         ExpressiveFABContainer(
-                            shape: fab.shape.map { AnyShape($0) }
-                                ?? AnyShape(ExpressiveCornerShape(ExpressiveFABSize.baseline.corner(in: corners))),
+                            shape: fab.shape.map { ExpressiveAnyShape($0) }
+                                ?? ExpressiveAnyShape(
+                                    ExpressiveCornerShape(ExpressiveFABSize.baseline.corner(in: corners))
+                                ),
                             color: fab.color ?? color,
                             elevation: fab.elevation ?? ExpressiveStateElevation(.level2, hovered: .level3),
                             isPressed: isPressed

@@ -100,7 +100,7 @@ public struct ExpressiveExtendedFABStyle: ButtonStyle {
     private let isExpanded: Bool
     private let color: ExpressiveFABColor
     private let elevation: ExpressiveStateElevation
-    private let shape: AnyShape?
+    private let shape: ExpressiveAnyShape?
 
     /// - Parameters:
     ///   - size: How tall it is, and how its text is set.
@@ -120,7 +120,7 @@ public struct ExpressiveExtendedFABStyle: ButtonStyle {
         self.isExpanded = isExpanded
         self.color = color
         self.elevation = elevation
-        self.shape = shape.map { AnyShape($0) }
+        self.shape = shape.map { ExpressiveAnyShape($0) }
     }
 
     public func makeBody(configuration: Configuration) -> some View {
@@ -133,7 +133,7 @@ public struct ExpressiveExtendedFABStyle: ButtonStyle {
         }
         .modifier(
             ExpressiveFABContainer(
-                shape: shape ?? AnyShape(ExpressiveCornerShape(size.corner(in: corners))),
+                shape: shape ?? ExpressiveAnyShape(ExpressiveCornerShape(size.corner(in: corners))),
                 color: color,
                 elevation: elevation,
                 isExpanded: isExpanded,

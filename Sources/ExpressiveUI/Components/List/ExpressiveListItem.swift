@@ -186,6 +186,7 @@ public struct ExpressiveListItem<
             headline: headline, overline: overline, supporting: supporting,
             leading: leading, trailing: trailing
         )
+        .environment(\.expressiveIsReadAsOne, true)
     }
 
     private func chrome(isInteractive: Bool, isPressed: Bool) -> ExpressiveListItemChrome {
@@ -448,6 +449,7 @@ private struct ExpressiveListItemChrome: ViewModifier {
     @Environment(\.expressiveListItemLayout) private var layout
     @Environment(\.expressiveListItemElevation) private var elevation
     @Environment(\.expressiveListEnds) private var listEnds
+    @Environment(\.expressiveTonalElevation) private var tonalElevation
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var isFocused
 
@@ -501,7 +503,8 @@ private struct ExpressiveListItemChrome: ViewModifier {
             .mask { shape.animation(motion.fastSpatial, value: shapeState) }
             .background {
                 shape
-                    .fill(palette.container)
+                    // Only an item that cannot be tapped is a `Surface`.
+                    .fill(isInteractive ? palette.container : theme.tinted(palette.container, at: tonalElevation))
                     .animation(motion.defaultEffects, value: colorState)
                     .expressiveElevation(isDragged ? elevation.dragged : elevation.resting)
                     .animation(motion.fastSpatial, value: shapeState)

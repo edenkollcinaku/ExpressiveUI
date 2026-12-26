@@ -99,6 +99,7 @@ extension View {
 private struct ExpressiveNavigationSurface: ViewModifier {
     @Environment(\.expressiveColors) private var theme
     @Environment(\.expressiveContentColor) private var surrounding
+    @Environment(\.expressiveTonalElevation) private var tonalElevation
 
     let color: Color
     let contentColor: Color?
@@ -112,7 +113,7 @@ private struct ExpressiveNavigationSurface: ViewModifier {
             .expressiveContentColor(contentColor ?? theme.contentColor(for: color) ?? surrounding)
             .modifier(ExpressiveNavigationClip(shape: clips ? shape : nil, edges: edges))
             .background {
-                shape.fill(color)
+                shape.fill(theme.tinted(color, at: tonalElevation))
                     .ignoresSafeArea(edges: edges)
                     // A `Surface` keeps the touches that land on it from the page behind it.
                     .contentShape(Rectangle())
