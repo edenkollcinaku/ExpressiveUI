@@ -1,249 +1,244 @@
 # Toolbar
 
-A row of actions on whatever the screen is already showing. It comes in two versions: **docked**,
-across the bottom edge, and **floating**, a capsule that hovers over the content.
+A row of actions on what the screen is showing. There are two: **docked**, across the bottom of the
+screen, and **floating**, a pill over the content, across or upright.
 
-![Docked and floating toolbars, light and dark](Images/toolbar-overview.png)
+![A docked toolbar, a floating one, a vibrant one with a FAB and a vertical one, light and dark](Images/toolbar-overview.png)
 
 ```swift
-// Docked — Compose's FlexibleBottomAppBar
+// FlexibleBottomAppBar
 content
     .safeAreaInset(edge: .bottom, spacing: 0) {
         ExpressiveDockedToolbar(items: actions)
     }
 
-// Floating — Compose's HorizontalFloatingToolbar
+// HorizontalFloatingToolbar, VerticalFloatingToolbar
 content
     .expressiveFloatingToolbar(alignment: .bottom) {
-        ExpressiveFloatingToolbar(expanded: isEditing, items: actions)
+        ExpressiveFloatingToolbar(items: actions)
     }
 ```
 
-![A docked toolbar on the bottom edge of a screen, a floating one over the content, and one with a FAB](Images/toolbar-in-use.png)
+![A docked toolbar at the bottom of a screen, a vertical one over the content, and one with a FAB](Images/toolbar-in-use.png)
 
-Where a [navigation bar](NavigationBar.md) carries destinations, a toolbar carries actions. The two
-are the same shape in the same place, which is why a screen has one or the other and never both.
+A [navigation bar](NavigationBar.md) carries destinations and a toolbar carries actions. They are the same
+shape in the same place, so a screen has one or the other.
 
-Dock it when the actions should always be reachable — they are the screen's own. Float it when they
-belong to the content and should get out of the way.
+Dock it when the actions are the screen's and always wanted. Float it when they belong to the content and
+can get out of its way.
 
 ## Items
-
-Both versions take the same list:
 
 ```swift
 let actions: [ExpressiveToolbarItem] = [
     .init(systemImage: "arrow.uturn.backward", label: "Undo") { undo() },
-    .init(systemImage: "arrow.uturn.forward", label: "Redo") { redo() },
-    .init(systemImage: "bold", label: "Bold", isSelected: isBold) { toggleBold() },
-    .init(systemImage: "square.and.arrow.up", label: "Share") { share() }
+    .init(systemImage: "plus", label: "Insert", variant: .filled, length: 64) { insert() },
+    .init(systemImage: "bold", label: "Bold", isOn: $isBold),
+    .init(systemImage: "square.and.arrow.up", label: "Share", isEnabled: canShare) { share() }
 ]
 ```
 
-Toolbar buttons are icon-only, so `label` is never drawn — it is what VoiceOver reads, and it is
-required rather than optional for exactly that reason.
+![An action, a toggle off and on, a disabled button, a tonal toggle and a wide filled one](Images/toolbar-buttons.png)
 
-`isSelected` is for an action that is on or off, like the bold button above, rather than one that
-just happens. It paints the selected container behind the icon.
+`label` is never on the button. It is the [tooltip](Tooltip.md), the item's name in the overflow menu, and what
+VoiceOver reads.
 
-Pass views instead when an action needs to be something other than a button. `ExpressiveToolbarButton`
-is the same button the items build, and it takes its colours from the toolbar around it:
+`isOn` makes a toggle. If the state is not a binding, `isSelected` takes it, and either value of it makes a
+toggle: leave it out for a plain action.
+
+A button has no container until its `variant` gives it one. The main action is filled and wider than the rest.
+Material's samples give it a `length` of 64 in a floating toolbar and 56 in a docked one. In a vertical toolbar
+the length is the height.
+
+`labelContent` takes a `Text` that is not a localised key, `iconContent` a picture that is not a symbol, and
+`.custom` any view, with what stands for it in the menu.
+
+### Views instead of items
 
 ```swift
-ExpressiveFloatingToolbar(expanded: expanded) {
-    ExpressiveToolbarButton(systemImage: "bold", label: "Bold", isSelected: isBold) { toggleBold() }
+ExpressiveFloatingToolbar {
+    ExpressiveToolbarButton(systemImage: "bold", label: "Bold", isSelected: isBold) { isBold.toggle() }
     Divider().frame(height: 24)
     ExpressiveToolbarButton(systemImage: "textformat", label: "Format") { showFormat() }
 }
 ```
 
+`ExpressiveToolbarButton` is what the items build. It takes the toolbar's content colour and its corners stay
+round when it is pressed. A `Button` with `.buttonStyle(.expressiveIcon)` works there as well, and squares up.
+
+A toolbar is never longer than the room it has. Views that do not fit are cut off at the end, so where there may
+be too many of them, use items. A stack inside a stack can offer it less than there is, and `.fixedSize()` keeps it
+whole there.
+
+### Too many of them
+
+![Seven actions with room for all of them, and with room for four and a menu](Images/toolbar-overflow.png)
+
+A toolbar made from `items` shows the ones it has room for, and puts the others in a [menu](DropdownMenu.md)
+behind three dots. `maxItemCount` sets a limit however much room there is.
+
+Between views of your own, `ExpressiveAppBarRow` and `ExpressiveAppBarColumn` do the same for the actions you
+give them. They are Compose's `AppBarRow` and `AppBarColumn`, and need no toolbar around them.
+
 ## Docked
 
-```swift
-ExpressiveDockedToolbar(items: actions, arrangement: .fixed)
-```
+![Three actions spread by each of the four arrangements](Images/toolbar-arrangements.png)
 
-Compose calls this one `FlexibleBottomAppBar` — flexible because it gave the old bottom app bar two
-things it did not have: a say in how the content is spread, and a container that is 64pt rather than
-80. `DockedToolbarTokens` is where it reads both from.
+`.spaceBetween` is the default and suits four or five actions. Two or three belong together, at the `.fixed`
+distance of 32 in the middle of the bar.
 
-`arrangement` is that say:
-
-| | |
-| --- | --- |
-| `.spaceBetween` | The default. First item on the leading padding, last on the trailing one, what is left split evenly between. Four or more actions want this. |
-| `.fixed` | A fixed 32pt gap, centred. Two or three actions want this — spread, they would sit so far apart that they stop reading as one set. |
-
-Give it to the screen as a bottom inset, so the content above keeps its own scrolling and nothing
-has to be padded by hand:
-
-```swift
-content
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-        ExpressiveDockedToolbar(items: actions)
-    }
-```
-
-The bar measures 64pt of actions and its container paints on past that into the bottom safe area, so
-the home indicator sits on the toolbar rather than on the page behind it. That is Compose's
-`windowInsets` parameter; here it needs nothing at the call site.
+The bar is 64 high and paints on into the safe area, so the home indicator lies on it.
 
 ## Floating
 
-```swift
-content
-    .expressiveFloatingToolbar(alignment: .bottom) {
-        ExpressiveFloatingToolbar(variant: .vibrant, items: actions)
-    }
-```
+`expressiveFloatingToolbar(alignment:)` holds the toolbar 16 from the edges. It takes no room from the content,
+so give a scroll view about 80 of padding at that end. `axis: .vertical` turns the toolbar upright; what is
+called leading and trailing is above and below then.
 
-`expressiveFloatingToolbar(alignment:_:)` holds it off the edge by `ScreenOffset`, which is 16.
+### Expanded and collapsed
 
-An overlay rather than an inset: a floating toolbar floats *over* the content, so it takes no room
-from it. Which means long content can end up underneath — give the scrolling view its own bottom
-padding of about 80pt where that matters, the way you would for a FAB.
-
-`variant` picks between Material's two colour sets. They are not light and dark; each works in
-either scheme. Standard sits on `surfaceContainer` like the rest of the page's chrome, and vibrant
-takes `primaryContainer`, which makes the toolbar the accent on screen. Reach for vibrant when the
-toolbar is the point of the screen — an editor, a camera, a player.
-
-### Collapsing
-
-![A floating toolbar expanded and collapsed, with and without a FAB, light and dark](Images/toolbar-states.png)
-
-`expanded` drives what `leading` and `trailing` do. Collapsed, only `content` is left and the two
-sides slide back under it:
+![A toolbar expanded and collapsed, with a main action and with a FAB, light and dark](Images/toolbar-states.png)
 
 ```swift
 ExpressiveFloatingToolbar(expanded: isEditing) {
-    ExpressiveToolbarButton(systemImage: "bold", label: "Bold", isSelected: isBold) { toggleBold() }
-    ExpressiveToolbarButton(systemImage: "italic", label: "Italic", isSelected: isItalic) { toggleItalic() }
+    ExpressiveToolbarButton(systemImage: "bold", label: "Bold") { … }
+} content: {
+    ExpressiveToolbarButton(systemImage: "plus", label: "Insert", variant: .filled, length: 64) { … }
 } trailing: {
-    ExpressiveToolbarButton(systemImage: "link", label: "Link") { insertLink() }
-    ExpressiveToolbarButton(systemImage: "paintbrush", label: "Colour") { showColours() }
+    ExpressiveToolbarButton(systemImage: "link", label: "Link") { … }
 }
 ```
 
-Content that must never leave goes in `content`; everything else goes to one of the sides. A toolbar
-with no sides is unaffected by `expanded`, which is Compose's behaviour too.
-
-The sides are revealed rather than squeezed — the buttons keep their size and their spacing
-throughout, and the container's edge passes over them. That is `expandHorizontally` /
-`shrinkHorizontally`, and it is done as one interpolated width the whole row is laid out from rather
-than as several views each springing on their own, which is what keeps them from crossing each other
-on the way.
-
-Compose can drive the state from scrolling, through a `FloatingToolbarScrollBehavior` or
-`Modifier.floatingToolbarVerticalNestedScroll`. There is no equivalent here, and nothing in this
-library tracks a scroll for you: `expanded` is a plain `Bool` the call site owns, so whatever the
-screen already knows — editing, selecting, a scroll offset it tracks itself — can decide it.
+`leading` and `trailing` come and go with `expanded`, and `content` always shows. A toolbar without sides and
+without a FAB ignores it.
 
 ### With a FAB
 
 ```swift
 ExpressiveFloatingToolbar(
-    expanded: expanded,
-    fab: .init(systemImage: "plus", label: "New") { compose() },
+    expanded: isExpanded,
+    fab: .init(systemImage: "plus", label: "New note") { compose() },
     items: actions
 )
 ```
 
-Collapsed, the toolbar is gone and the FAB has grown to medium; expanded, the FAB steps back to its
-baseline size and the toolbar unrolls from it.
+Collapsed, the toolbar has gone behind the FAB, which has grown from 56 to 80. The two take up the same room
+either way, so the FAB does not move. `fabPosition` puts it at the other end.
 
-The pair keeps a constant footprint throughout — the FAB is anchored to the far edge of a box that
-never changes size — so collapsing cannot drag the one control the user is reaching for across the
-screen. `fabPosition` moves it to `.leading`, and the toolbar then collapses the other way.
+Actions that do not fit beside the FAB are scrolled to.
 
-The FAB is a description rather than a view because the toolbar owns its size. Compose says the same
-thing the other way round: pass a view there and it must carry `Modifier.fillMaxSize()`.
+![A toolbar in the middle whose FAB is off to one side once it collapses, and one in the corner](Images/toolbar-fab-placement.png)
 
-#### Align it to a corner, not the centre
+Put this one in a corner. In the middle of the screen the room it keeps leaves the collapsed FAB off to one
+side.
 
-![A centred FAB toolbar drifting right of the screen's centre line when collapsed, against one aligned bottom-trailing](Images/toolbar-fab-placement.png)
+## With a scroll view
 
-That constant footprint is also why `.bottomTrailing` is the alignment to reach for here, and
-`.bottom` is not. Centre the footprint and it looks right while the toolbar fills it — but collapsed,
-the FAB is left at the far end of a box that is now mostly empty, and it sits a long way right of
-the centre line it is supposed to be on. With three actions that is 72pt.
+To collapse the toolbar as the content goes on, and expand it on the way back:
 
-Aligning to the corner the FAB is already anchored to makes the empty half fall outside the screen
-instead, so nothing moves and nothing looks misplaced.
+```swift
+ScrollView { … }
+    .expressiveToolbarExpansion($isExpanded)
+    .expressiveFloatingToolbar(alignment: .bottomTrailing) {
+        ExpressiveFloatingToolbar(expanded: isExpanded, fab: compose, items: actions)
+    }
+```
 
-Compose warns about the same thing, and takes the other way out: keep the toolbar centred, and give
-it a `FloatingToolbarScrollBehavior` so the whole component leaves the screen rather than collapsing
-in place. That behaviour is not in this library, so a corner is the answer here. Centre it only if
-it never collapses.
+Either way takes 40 of scrolling, or whatever `collapseThreshold` and `expandThreshold` say. `startsAtEnd` turns
+the two round for a chat, which opens at its end.
 
-### Accessibility
+To take the whole toolbar off the screen:
 
-Compose keeps a floating toolbar expanded whenever a touch exploration service is running, on the
-grounds that a control which hides itself cannot be found by one. Pass `expanded: true` when
-`UIAccessibility.isVoiceOverRunning`, or leave a collapsing toolbar's actions reachable somewhere
-else.
+```swift
+@StateObject private var behavior = ExpressiveToolbarScrollBehavior(exitEdge: .bottom)
+
+ScrollView { … }
+    .expressiveScrollBehavior(behavior)
+    .expressiveFloatingToolbar(alignment: .bottom, scrollBehavior: behavior) {
+        ExpressiveFloatingToolbar(items: actions)
+    }
+```
+
+It goes with the finger, by any of the four edges. Let go, it carries on at the speed it had and springs to the
+nearer end, unless `flings` and `snaps` say otherwise. It can be dragged as well. A docked toolbar takes the same
+behaviour as its `scrollBehavior`, and the page gets the room it leaves.
+
+`behavior.show()` brings a toolbar back that the content cannot, since there is less of it now.
+
+A view that is to go along with the toolbar observes `behavior.state`, which has its `offset`, `offsetLimit` and
+`collapsedFraction`. The behaviour itself only says when the toolbar has gone, `isHidden`, so a screen that holds
+it is not drawn again with every frame.
+
+`List` and `Form` work like `ScrollView`.
 
 ## Geometry
 
 | Token | Value |
 | --- | --- |
-| `DockedToolbarTokens.ContainerHeight` | 64 |
-| `DockedToolbarTokens.ContainerLeadingSpace` / `ContainerTrailingSpace` | 16 |
-| `DockedToolbarTokens.ContainerMaxSpacing` | 32 — the `.fixed` gap |
-| `DockedToolbarTokens.ContainerShape` | corner none |
-| `FloatingToolbarTokens.HorizontalContainerHeight` | 64 |
-| `FloatingToolbarTokens.ContainerShape` | corner full |
-| `FloatingToolbarDefaults.ContentPadding` | 8, every edge |
+| `DockedToolbarTokens.ContainerHeight` | 64, and the safe area |
+| `DockedToolbarTokens.ContainerLeadingSpace`, `ContainerTrailingSpace` | 16 |
+| `BottomAppBarDefaults.FlexibleFixedHorizontalArrangement` | 32 between |
+| `FloatingToolbarDefaults.ContainerSize` | 64 across |
+| `FloatingToolbarDefaults.ContainerShape` | corner full |
+| `FloatingToolbarDefaults.ContentPadding` | 8 |
 | `FloatingToolbarDefaults.ScreenOffset` | 16 |
-| `FloatingToolbarDefaults.FabSizeRange` | 56 expanded, 80 collapsed |
-| `FloatingToolbarFabTokens.BetweenSpace` | 8 |
-| Button | 48, around a 24pt icon |
+| `FloatingToolbarDefaults.FabSizeRange` | 56 to 80, corner 16 |
+| `FloatingToolbarDefaults.ToolbarToFabGap` | 8 |
+| `FloatingToolbarDefaults.ScrollDistanceThreshold` | 40 |
+| Button | 40, icon 24, touch target 48 |
 
-Eight points around a 48pt button is what makes the floating container 64. The 48 is the minimum
-touch target `ContentPadding` is documented against, and the 24 is `FabBaselineTokens.IconSize`.
+A main action that is longer than 48 has less space at its ends than a button has around it. A toolbar without
+sides that starts with one makes up for that, which is why a collapsed one is 88 long and not 80.
+
+`contentPadding`, `shape` and `expandedHeight` change what they say.
 
 ## Colour
 
 | Part | Standard | Vibrant |
 | --- | --- | --- |
 | Container | `surfaceContainer` | `primaryContainer` |
-| Icon | `onSurfaceVariant` | `onPrimaryContainer` |
-| Selected container | `secondaryContainer` | `surfaceContainer` |
-| Selected icon | `onSecondaryContainer` | `onSurface` |
+| Content | `onSurface` | `onPrimaryContainer` |
+| A toggle that is on | `primary` | `primary` |
+| Disabled | content at 38% | content at 38% |
 | FAB | `primaryContainer` | `tertiaryContainer` |
-| FAB icon | `onPrimaryContainer` | `onTertiaryContainer` |
+| FAB's icon | `onPrimaryContainer` | `onTertiaryContainer` |
 
-Vibrant inverts the selection: the toolbar is already the accent, so a chosen button steps *back* to
-`surfaceContainer` to stand out against it. Same idea either way — selection is the contrast, not a
-particular hue.
+`ExpressiveToolbarColors` replaces any of them. A container of your own that is one of the scheme's roles brings the
+content that goes with it.
 
-An unselected button still has a container; it is just the colour of what is behind it.
-`StandardToolbarTokens.ButtonContainerColor` is `surfaceContainer`, the same token as the toolbar it
-sits in, and the vibrant set repeats the trick with `primaryContainer`. So only the selected one is
-painted.
+A toolbar by itself casts no shadow. Beside a FAB it is at level 1 while it is expanded, and the FAB is at level 2,
+or 3 under a pointer.
 
-Disabled drops the icon to `onSurface` at 38%, per item or for the whole toolbar.
+## Motion
 
-The docked bar has one colour set. `DockedToolbarTokens` names shapes and spacings only, and
-`FlexibleBottomAppBar` takes its container from `BottomAppBarDefaults.containerColor`, which is
-`surfaceContainer`. Standard and vibrant are the floating toolbar's.
+The sides, the toolbar beside a FAB, and the FAB's size are all on the fast spatial spring, so they overshoot.
+Across, the actions furthest from the content are the first to show and the first to go. From right to left it is
+the nearest, as on Android.
+What is on its way out takes no touches. A toolbar that leaves with the content snaps on the default effects
+spring, a docked one on the fast spatial one.
 
-### Two places this follows the token over Compose
+## Accessibility
 
-Both are spots where the Compose source carries a `TODO` saying to read the token it has not got
-round to reading, so the token is the specification and what ships is the stopgap.
+While VoiceOver runs, a floating toolbar is expanded whatever `expanded` says, and no toolbar leaves with the
+content. Its actions get one more, "Collapse toolbar" or "Expand toolbar", for whoever would rather have the room.
+`expansionLabels(expand:collapse:)` gives those two other names.
 
-The **standard content colour** is `StandardToolbarTokens.IconColor`, which is `onSurfaceVariant`.
-Compose derives it with `contentColorFor(surfaceContainer)` instead, which is `onSurface`, under a
-TODO to use the toolbar tokens. `onSurfaceVariant` is also the tone every other icon-on-a-container
-in this library uses, and the one the navigation bar's unselected icons already carry.
+A collapsed side or toolbar is not read out, and the keyboard passes it by. So are the actions that are in the
+menu.
 
-The **floating container's elevation** is `FloatingToolbarTokens.ContainerElevation`, which is level
-3. `FloatingToolbarDefaults` does not read it: it hardcodes level 0 expanded and collapsed, level 1
-expanded with a FAB, each under a `TODO read from token`. A floating toolbar with no shadow does not
-float, so this casts level 3 in every state. The adjacent FAB carries its own level 3 either way —
-Compose says outright that the toolbar's elevation does not affect it.
+## Differences from Android
 
-The docked bar casts nothing. `BottomAppBarDefaults.ContainerElevation` is set to 0 outright,
-overriding the token's level 2, and it is the right answer anyway: a shadow along the bottom edge of
-the screen has nothing to fall on.
+- One type covers both directions, where Compose has a horizontal and a vertical toolbar with two overloads each.
+- `items` go into a menu when there is no room. In Compose that is up to the caller, with an `AppBarRow`.
+- A toolbar too long for the screen beside its FAB scrolls. Compose's runs off both edges and takes the FAB along.
+- A container colour of your own changes the content as well. Compose's floating toolbars keep `onSurface` or
+  `onPrimaryContainer`.
+- A toolbar that starts with a text is 64 high like any other. In Compose it grows by twice the length of the text.
+- When every item fits, every item shows. Compose's row leaves some out if they only just do.
+- Items of different heights are lined up at their middles in a floating toolbar. Compose's are at the top.
+- A docked toolbar with more views than fit lets the last of them run off the end, and closes the `.fixed` gaps
+  first.
+- A tap between two buttons of a floating toolbar does nothing. In Compose it reaches the content underneath.
+- A toolbar that is flicked out goes out. In Compose the speed of the flick counts the other way at the bottom and
+  the end.
+- A toolbar that leaves goes past the safe area as well, wherever the edge of the content is.

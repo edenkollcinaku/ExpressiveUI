@@ -1,14 +1,7 @@
 import SwiftUI
 
-/// The content an `items` initialiser builds.
-///
-/// Spelled out because a `Layout` has to see the buttons as its own subviews to place them: wrapped
-/// in a view of their own they would arrive as a single child and the arrangement would have nothing
-/// to arrange. So the `ForEach` is the content type rather than something hidden behind it.
-public typealias ExpressiveToolbarItemContent =
-    ForEach<[(offset: Int, element: ExpressiveToolbarItem)], Int, ExpressiveToolbarButton>
-
-/// Material 3's docked toolbar: a bar of actions across the bottom edge of a screen.
+/// Material 3's docked toolbar: a bar of actions across the bottom of a screen. Compose's
+/// `FlexibleBottomAppBar`.
 ///
 /// ```swift
 /// content
@@ -16,127 +9,146 @@ public typealias ExpressiveToolbarItemContent =
 ///         ExpressiveDockedToolbar(items: [
 ///             .init(systemImage: "arrow.uturn.backward", label: "Undo") { undo() },
 ///             .init(systemImage: "arrow.uturn.forward", label: "Redo") { redo() },
-///             .init(systemImage: "textformat", label: "Format", isSelected: formatting) { format() },
+///             .init(systemImage: "plus", label: "Insert", variant: .filled, length: 56) { insert() },
+///             .init(systemImage: "bold", label: "Bold", isOn: $isBold),
 ///             .init(systemImage: "square.and.arrow.up", label: "Share") { share() }
 ///         ])
 ///     }
 /// ```
 ///
-/// This is Compose's `FlexibleBottomAppBar` — flexible because it gave the old 80pt bottom app bar
-/// two things it did not have: a say in how the content is spread, and a container that is 64pt
-/// rather than 80. `DockedToolbarTokens` is where it reads both from.
+/// A navigation bar carries destinations, and a toolbar what can be done with what the screen is
+/// showing. A screen has one or the other.
 ///
-/// Where a navigation bar carries destinations, a toolbar carries *actions* on whatever the screen
-/// is already showing. The two are the same shape and the same place, which is why a screen has one
-/// or the other and never both.
-///
-/// The docked version is for actions that should always be reachable. Use ``ExpressiveFloatingToolbar``
-/// when they belong to the content rather than to the screen, and should get out of the way.
-///
-/// Like the navigation bar, the bar measures its own height and paints on past it into the bottom
-/// safe area, so the home indicator sits on the toolbar rather than on the page behind it. That is
-/// Compose's `windowInsets` parameter; here it needs nothing at the call site.
+/// The bar is 64 high and paints on into the safe area below it and to its sides, so the home
+/// indicator lies on the bar.
 public struct ExpressiveDockedToolbar<Content: View>: View {
-    @Environment(\.expressiveColors) private var colors
+    @Environment(\.expressiveColors) private var theme
 
     private let arrangement: ExpressiveToolbarArrangement
+    private let variant: ExpressiveToolbarVariant
+    private let colors: ExpressiveToolbarColors
+    private let expandedHeight: CGFloat
+    private let contentPadding: EdgeInsets
+    private let scrollBehavior: ExpressiveToolbarScrollBehavior?
     private let content: Content
 
     /// - Parameters:
-    ///   - arrangement: How the items are spread. See ``ExpressiveToolbarArrangement``.
-    ///   - content: The actions. ``ExpressiveToolbarButton`` is the one to reach for; anything else
-    ///     is laid out by the same arrangement, so a divider or a label works here too.
+    ///   - arrangement: How the content is spread across the bar.
+    ///   - variant: Which set of colours it is painted with.
+    ///   - colors: Replaces some or all of them.
+    ///   - expandedHeight: Nil is 64. The safe area comes on top of it.
+    ///   - contentPadding: Nil is 16 at both ends.
+    ///   - scrollBehavior: Takes the bar off the screen as the content scrolls. The scroll view needs it
+    ///     too, in `expressiveScrollBehavior`.
+    ///   - content: The actions, usually ``ExpressiveToolbarButton``s. Each is laid out by itself, so
+    ///     wrap what belongs together in a stack.
     public init(
         arrangement: ExpressiveToolbarArrangement = .spaceBetween,
+        variant: ExpressiveToolbarVariant = .standard,
+        colors: ExpressiveToolbarColors = ExpressiveToolbarColors(),
+        expandedHeight: CGFloat? = nil,
+        contentPadding: EdgeInsets? = nil,
+        scrollBehavior: ExpressiveToolbarScrollBehavior? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.arrangement = arrangement
+        self.variant = variant
+        self.colors = colors
+        self.expandedHeight = expandedHeight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            ?? ExpressiveToolbarMetrics.dockedHeight
+        self.contentPadding = contentPadding ?? ExpressiveToolbarMetrics.dockedPadding
+        self.scrollBehavior = scrollBehavior
         self.content = content()
     }
 
     public var body: some View {
-        DockedRow(arrangement: arrangement) {
-            content
+        if let scrollBehavior {
+            ExpressiveDockedToolbarExit(behavior: scrollBehavior, height: expandedHeight) { bar(height: $0) }
+        } else {
+            bar(height: expandedHeight)
         }
-        .frame(height: ExpressiveToolbarMetrics.dockedHeight)
-        .frame(maxWidth: .infinity)
-        // The docked bar has one colour set: `DockedToolbarTokens` names shapes and spacings only,
-        // and `FlexibleBottomAppBar` takes its container from `BottomAppBarDefaults.containerColor`,
-        // which is `surfaceContainer`. The standard / vibrant pair is the floating toolbar's.
-        .environment(\.expressiveToolbarVariant, .standard)
-        .background {
-            // `BottomAppBarDefaults.ContainerElevation` is 0 — set to 0 outright in the defaults,
-            // overriding the token's level 2 — so the bar is raised by colour alone and casts no
-            // shadow. Which is the right answer anyway: a shadow along the bottom edge of the
-            // screen has nothing to fall on.
-            //
-            // The fill is the only part that reaches into the safe area; the actions stay in the
-            // 64pt the bar measures.
-            Rectangle()
-                .fill(colors.surfaceContainer)
-                .ignoresSafeArea(edges: .bottom)
-        }
+    }
+
+    private func bar(height: CGFloat) -> some View {
+        let palette = ExpressiveToolbarPalette(variant, overriding: colors, in: theme)
+        return ExpressiveDockedToolbarRow(arrangement: arrangement, padding: contentPadding) { content }
+            .frame(height: expandedHeight)
+            .frame(height: height, alignment: .top)
+            .environment(\.expressiveToolbarAxis, .horizontal)
+            .expressiveContentColor(palette.content)
+            .background {
+                // `BottomAppBarDefaults.ContainerElevation` is 0: no shadow.
+                palette.container
+                    .ignoresSafeArea(edges: [.horizontal, .bottom])
+                    // A `Surface` keeps the touches that land on it from the page behind it.
+                    .contentShape(Rectangle())
+                    .onTapGesture {}
+                    .accessibilityHidden(true)
+            }
+            .accessibilityElement(children: .contain)
     }
 }
 
 public extension ExpressiveDockedToolbar where Content == ExpressiveToolbarItemContent {
-    /// The same bar, built from a list of actions.
+    /// The same bar, built from a list of actions. The ones it has no room for go in a menu behind
+    /// three dots.
     ///
-    /// - Parameters:
-    ///   - items: The actions, in reading order.
-    ///   - arrangement: How they are spread. See ``ExpressiveToolbarArrangement``.
+    /// - Parameter maxItemCount: The most places there are, however wide the bar is.
     init(
         items: [ExpressiveToolbarItem],
-        arrangement: ExpressiveToolbarArrangement = .spaceBetween
+        arrangement: ExpressiveToolbarArrangement = .spaceBetween,
+        variant: ExpressiveToolbarVariant = .standard,
+        colors: ExpressiveToolbarColors = ExpressiveToolbarColors(),
+        expandedHeight: CGFloat? = nil,
+        contentPadding: EdgeInsets? = nil,
+        scrollBehavior: ExpressiveToolbarScrollBehavior? = nil,
+        maxItemCount: Int = .max
     ) {
-        self.init(arrangement: arrangement) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                ExpressiveToolbarButton(item: item)
-            }
+        self.init(
+            arrangement: arrangement, variant: variant, colors: colors,
+            expandedHeight: expandedHeight, contentPadding: contentPadding, scrollBehavior: scrollBehavior
+        ) {
+            ExpressiveToolbarItemContent(items: items, maxItemCount: maxItemCount, arrangement: arrangement)
         }
     }
 }
 
-/// Places a docked toolbar's items under one of Compose's two `Arrangement`s.
-///
-/// A `Layout` rather than an `HStack` with spacers interleaved, because the content is a view
-/// builder: there is no way to reach between somebody else's views and insert anything. The layout
-/// also keeps the two arrangements in one place — see ``ExpressiveToolbarRowGeometry``, which is
-/// where the arithmetic lives and where it is tested.
-private struct DockedRow: Layout {
+/// Spreads a docked toolbar's content. See ``ExpressiveToolbarRowGeometry``.
+private struct ExpressiveDockedToolbarRow: Layout {
     let arrangement: ExpressiveToolbarArrangement
+    let padding: EdgeInsets
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let widths = subviews.map { $0.sizeThatFits(.unspecified).width }
-        let ideal = widths.reduce(0, +)
-            + ExpressiveToolbarMetrics.dockedHorizontalPadding * 2
-            + ExpressiveToolbarMetrics.dockedFixedSpacing * CGFloat(max(widths.count - 1, 0))
-        return CGSize(
-            // Takes the width it is offered — the bar spans the screen — and falls back to the
-            // width its own items want when it is asked to size itself freely.
-            width: proposal.width ?? ideal,
-            height: ExpressiveToolbarMetrics.dockedHeight
-        )
+        let sizes = measured(proposal, subviews).map(\.size)
+        // As wide as the screen, or as its content if nobody says how wide that is.
+        let ideal = sizes.reduce(padding.leading + padding.trailing) { $0 + $1.width }
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? ideal
+        return CGSize(width: width, height: (sizes.map(\.height).max() ?? 0) + padding.top + padding.bottom)
     }
 
-    func placeSubviews(
-        in bounds: CGRect,
-        proposal: ProposedViewSize,
-        subviews: Subviews,
-        cache: inout ()
-    ) {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let measured = measured(ProposedViewSize(bounds.size), subviews)
         let offsets = ExpressiveToolbarRowGeometry.offsets(
-            for: sizes.map(\.width),
-            in: bounds.width,
-            arrangement: arrangement
+            for: measured.map(\.size.width), in: bounds.width, arrangement: arrangement,
+            leading: padding.leading, trailing: padding.trailing
         )
-        for (index, subview) in subviews.enumerated() {
-            let size = sizes[index]
-            subview.place(
-                at: CGPoint(x: bounds.minX + offsets[index], y: bounds.midY - size.height / 2),
-                proposal: ProposedViewSize(size)
-            )
+        let middle = (bounds.minY + padding.top + bounds.maxY - padding.bottom) / 2
+        for (subview, (item, offset)) in zip(subviews, zip(measured, offsets)) {
+            subview.place(at: CGPoint(x: bounds.minX + offset, y: middle), anchor: .leading, proposal: item.offer)
+        }
+    }
+
+    /// Each is offered what the ones before it have left, as in Compose's `Row`.
+    private func measured(
+        _ proposal: ProposedViewSize, _ subviews: Subviews
+    ) -> [(offer: ProposedViewSize, size: CGSize)] {
+        var remaining = proposal.width.map { max($0 - padding.leading - padding.trailing, 0) }
+        let height = proposal.height.map { max($0 - padding.top - padding.bottom, 0) }
+        return subviews.map { subview in
+            let offer = ProposedViewSize(width: remaining, height: height)
+            let size = subview.sizeThatFits(offer)
+            remaining = remaining.map { max($0 - size.width, 0) }
+            return (offer, size)
         }
     }
 }

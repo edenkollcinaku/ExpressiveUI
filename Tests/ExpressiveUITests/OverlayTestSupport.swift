@@ -53,12 +53,70 @@ func pressKey(_ key: String, in window: NSWindow) -> Bool {
     ).map(window.performKeyEquivalent) ?? false
 }
 
-/// A button as VoiceOver finds it in `content`. SwiftUI's elements only answer to the selectors of
-/// `NSAccessibilityProtocol`, and only exist once something says that an assistive technology is looking.
+/// Presses the button of that name in `content` as VoiceOver does, through its accessibility element.
+/// False when there is no such button or it cannot be pressed.
+@MainActor
+func pressWithVoiceOver<Content: View>(_ name: String, in content: Content) -> Bool {
+    withVoiceOver(in: content) { buttons in
+        guard let button = buttons().first(where: { $0.name == name })?.element else { return false }
+        let press = NSSelectorFromString("accessibilityPerformPress")
+        typealias Press = @convention(c) (NSObject, Selector) -> Bool
+        let isPressed = unsafeBitCast(button.method(for: press), to: Press.self)(button, press)
+        settle(0.05)
+        return isPressed
+    }
+}
+
+/// Whether VoiceOver takes the button of that name in `content` for a tab. Nil when there is none.
+@MainActor
+func readsAsTab<Content: View>(_ name: String, in content: Content) -> Bool? {
+    withVoiceOver(in: content) { buttons in buttons().first { $0.name == name }?.isInTabBar }
+}
+
+/// The names of the buttons VoiceOver finds in `content`, in its order.
+@MainActor
+func buttonsForVoiceOver<Content: View>(in content: Content) -> [String] {
+    withVoiceOver(in: content) { $0().map(\.name) }
+}
+
+/// The names of the buttons VoiceOver finds once `action`, one of those that `button` offers beside being
+/// pressed, has been chosen. Nil if there is no such action.
+@MainActor
+func buttonsForVoiceOver<Content: View>(
+    in content: Content, after action: String, of button: String
+) -> [String]? {
+    withVoiceOver(in: content) { buttons in
+        let element = buttons().first { $0.name == button }?.element
+        let actions = element?.perform(NSSelectorFromString("accessibilityCustomActions"))?.takeUnretainedValue()
+        guard let action = (actions as? [NSAccessibilityCustomAction])?.first(where: { $0.name == action }) else {
+            return nil
+        }
+        _ = action.handler?()
+        settle(0.8)
+        return buttons().map(\.name)
+    }
+}
+
+/// The size of the frame that VoiceOver draws round the button of that name.
+@MainActor
+func sizeForVoiceOver<Content: View>(of name: String, in content: Content) -> CGSize? {
+    withVoiceOver(in: content) { buttons in
+        let frame = NSSelectorFromString("accessibilityFrame")
+        typealias Frame = @convention(c) (NSObject, Selector) -> CGRect
+        return buttons().first { $0.name == name }.map {
+            unsafeBitCast($0.element.method(for: frame), to: Frame.self)($0.element, frame).size
+        }
+    }
+}
+
+private typealias VoiceOverButton = (name: String, element: NSObject, isInTabBar: Bool)
+
+/// SwiftUI's elements only answer to the selectors of `NSAccessibilityProtocol`, and only exist once
+/// something says that an assistive technology is looking.
 @MainActor
 private func withVoiceOver<Content: View, Result>(
-    on name: String, in content: Content, _ body: (_ button: NSObject, _ isInTabBar: Bool) -> Result
-) -> Result? {
+    in content: Content, _ body: (_ buttons: () -> [VoiceOverButton]) -> Result
+) -> Result {
     NSApplication.shared.perform(
         NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true, with: "AXEnhancedUserInterface"
     )
@@ -70,35 +128,15 @@ private func withVoiceOver<Content: View, Result>(
         let selector = NSSelectorFromString(selector)
         return element.responds(to: selector) ? element.perform(selector)?.takeUnretainedValue() : nil
     }
-    func find(in element: NSObject, _ isInTabBar: Bool) -> (NSObject, Bool)? {
+    func buttons(in element: NSObject, _ isInTabBar: Bool) -> [VoiceOverButton] {
         let role = read("accessibilityRole", of: element) as? String
-        if role == NSAccessibility.Role.button.rawValue, read("accessibilityLabel", of: element) as? String == name {
-            return (element, isInTabBar)
+        if role == NSAccessibility.Role.button.rawValue {
+            return [(read("accessibilityLabel", of: element) as? String ?? "", element, isInTabBar)]
         }
-        let children = read("accessibilityChildren", of: element) as? [NSObject] ?? []
         let isInTabBar = isInTabBar || role == NSAccessibility.Role.tabGroup.rawValue
-        return children.lazy.compactMap { find(in: $0, isInTabBar) }.first
+        return (read("accessibilityChildren", of: element) as? [NSObject] ?? []).flatMap { buttons(in: $0, isInTabBar) }
     }
-    return window.contentView.flatMap { find(in: $0, false) }.map(body)
-}
-
-/// Presses the button of that name in `content` as VoiceOver does, through its accessibility element.
-/// False when there is no such button or it cannot be pressed.
-@MainActor
-func pressWithVoiceOver<Content: View>(_ name: String, in content: Content) -> Bool {
-    withVoiceOver(on: name, in: content) { button, _ in
-        let press = NSSelectorFromString("accessibilityPerformPress")
-        typealias Press = @convention(c) (NSObject, Selector) -> Bool
-        let isPressed = unsafeBitCast(button.method(for: press), to: Press.self)(button, press)
-        settle(0.05)
-        return isPressed
-    } ?? false
-}
-
-/// Whether VoiceOver takes the button of that name in `content` for a tab. Nil when there is none.
-@MainActor
-func readsAsTab<Content: View>(_ name: String, in content: Content) -> Bool? {
-    withVoiceOver(on: name, in: content) { $1 }
+    return body { window.contentView.map { buttons(in: $0, false) } ?? [] }
 }
 
 /// The labels and values a screen reader finds in `window`, in its order.
